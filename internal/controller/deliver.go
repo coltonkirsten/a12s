@@ -141,6 +141,11 @@ func (c *Controller) drainOnce(name string) (retry bool) {
 	case reason == "busy" && st.ActiveTurn == "":
 		// Busy with no Turn (a harness restart) ends without an event: look again.
 		return true
+	case reason == "staged":
+		// Whoever finds the Computer idle behind a staged generation starts the apply, so no idle
+		// boundary (one that ends without an event, like a harness restart) can leave it waiting.
+		c.maybeApplyStaged(name)
+		return retry
 	case reason == "asleep":
 		// An enqueue, a hold lifted or credentials loaded: wake on policy.
 		c.maybeAutoWake(ctx, name)
@@ -162,7 +167,7 @@ func (c *Controller) drainOnce(name string) (retry bool) {
 }
 
 // deliverable says why a Computer can't take a Batch now ("" if it can):
-// busy, asleep, not_ready, held, continuation (owed), unreachable. It needs
+// busy, asleep, not_ready, held, continuation (owed), staged (a generation applies first), unreachable. It needs
 // the Computer's lock.
 func (c *Controller) deliverable(ctx context.Context, name string) (string, api.ComputerdStatus) {
 	c.mu.Lock()
@@ -197,12 +202,14 @@ func (c *Controller) deliverable(ctx context.Context, name string) (string, api.
 		return "busy", st
 	case st.Phase != "ready":
 		return "not_ready", st
-	case staged && (st.Background == nil || st.Background.Tasks == 0):
-		// Idle: a staged generation applies first (applyStaged kicks). While background work runs it
-		// can't apply, and the inbox keeps flowing: a task that never ends must not hold Messages too.
-		return "not_ready", st
 	case st.Continuation != "":
+		// Work in progress (a restart_harness continuation) runs before a staged generation, which
+		// waits for it like any Turn (busy counts an owed continuation).
 		return "continuation", st
+	case staged && (st.Background == nil || st.Background.Tasks == 0):
+		// Idle: a staged generation applies first. While background work runs it can't apply, and the
+		// inbox keeps flowing: a task that never ends must not hold Messages too.
+		return "staged", st
 	}
 	return "", st
 }
@@ -521,7 +528,7 @@ func (c *Controller) nowOrNeverEnqueue(w http.ResponseWriter, r *http.Request, n
 	if reason == "" {
 		reason, _ = c.deliverable(ctx, name)
 		switch reason {
-		case "continuation", "unreachable":
+		case "continuation", "staged", "unreachable":
 			reason = "not_ready"
 		}
 	}

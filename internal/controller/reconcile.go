@@ -579,7 +579,9 @@ func (c *Controller) busy(ctx context.Context, name string) bool {
 	if err != nil {
 		return true
 	}
-	return st.ActiveTurn != "" || st.Phase == "busy" || st.Background != nil && st.Background.Tasks > 0
+	// An owed continuation is a Turn that has not started yet: a change applied under it would restart the
+	// Computer between the restart_harness call and the work that follows it.
+	return st.ActiveTurn != "" || st.Phase == "busy" || st.Continuation != "" || st.Background != nil && st.Background.Tasks > 0
 }
 
 func (c *Controller) idle(ctx context.Context, name string) bool {

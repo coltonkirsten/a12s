@@ -4,6 +4,12 @@ Breaking changes are allowed before 1.0 when they make a12s simpler; each one is
 
 ## Unreleased
 
+- Fixed: an agent computer that called `restart_harness` while a Fleet change was staged behind its Turn no longer
+  hangs. The Controller waited for the change to apply before delivering, but nothing started the apply after the
+  restart, so the continuation never ran, the inbox waited and auto-sleep stayed blocked. Now an owed continuation
+  runs first (it counts as busy, so the change waits for it), the change applies at the next idle boundary, including
+  one a harness restart ends, and then the inbox flows. Controller-only: computerd and images are unchanged.
+
 ## v0.14.1 (2026-11-23)
 
 A patch release: a harness switch starts a new session instead of holding the inbox. Upgrading: install the new
