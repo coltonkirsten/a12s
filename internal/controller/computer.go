@@ -451,7 +451,11 @@ func (c *Controller) readEvents(name string, s *computerd.Stream) {
 			if ev.Turn != "" {
 				c.spawn(func() { c.afterTurn(name, ev.Turn) })
 			}
-		case api.EventTurnDispatched, api.EventHarnessRestarted, api.EventTurnSteered:
+		case api.EventHarnessRestarted:
+			// computerd was busy with no Turn while it restarted: read it again, and apply a staged
+			// generation or run the continuation this boundary owes.
+			c.refresh(name)
+		case api.EventTurnDispatched, api.EventTurnSteered:
 			c.kick(name)
 		case api.EventTaskStarted, api.EventTaskFinished:
 			if ev.Type == api.EventTaskFinished {

@@ -462,3 +462,75 @@ func TestSlowRestageDoesNotStallOtherDeliveries(t *testing.T) {
 	}
 	h.waitPhase("tester", api.PhaseReady)
 }
+
+// A Turn calls restart_harness while a change is staged behind it: computerd reports busy with no Turn while it
+// restarts, then owes the continuation. The continuation runs first, then the change applies, then the queued
+// Message goes. Before, idle + staged refused delivery to wait for an apply that nothing started.
+func TestHarnessRestartWithStagedChangeRunsContinuationThenAppliesThenDelivers(t *testing.T) {
+	h := newHarness(t)
+	h.up(labFleet(t, nil), false)
+	builder := h.cds.get("builder")
+	first := h.send("builder", "work")
+	h.waitMessage("builder", first.ID, api.MsgDelivered)
+	h.waitPhase("builder", api.PhaseBusy)
+	res := h.up(labFleet(t, func(f *fleet.Fleet) {
+		c := f.Computers["builder"]
+		c.Harness.Model = "claude-fable-5-2"
+		f.Computers["builder"] = c
+	}), false)
+	if len(res.Staged) != 1 {
+		t.Fatalf("up while busy = %+v", res)
+	}
+	// The Turn ends in restart_harness.
+	builder.set(func(f *fakeComputerd) { f.restarting = true; f.continuation = "c_RESTART" })
+	builder.finish(api.TurnCompleted)
+	queued := h.send("builder", "queued")
+	time.Sleep(50 * time.Millisecond)
+	builder.set(func(f *fakeComputerd) {
+		f.restarting = false
+		f.emitLocked(api.EventHarnessRestarted, "", map[string]any{"continuation": "c_RESTART"})
+	})
+	waitFor(t, func() bool { return len(builder.requestsSnapshot()) == 2 })
+	if r := builder.requestsSnapshot()[1]; !r.Continuation || r.RequestID != "c_RESTART" {
+		t.Fatalf("after the restart %+v", r)
+	}
+	if readState(t, h.dir).Computers["builder"].Generation != 1 {
+		t.Fatal("applied under the continuation")
+	}
+	builder.finish(api.TurnCompleted)
+	waitFor(t, func() bool { return readState(t, h.dir).Computers["builder"].Generation == 2 })
+	h.waitMessage("builder", queued.ID, api.MsgDelivered)
+	reqs := builder.requestsSnapshot()
+	if last := reqs[len(reqs)-1]; last.Continuation || last.Inbox == nil {
+		t.Fatalf("requests %+v", reqs)
+	}
+}
+
+// A harness restart with no continuation owed (credentials applied at the idle boundary) is also the idle boundary
+// a staged change waits for: it applies, then the queued Message goes.
+func TestHarnessRestartAppliesStagedChange(t *testing.T) {
+	h := newHarness(t)
+	h.up(labFleet(t, nil), false)
+	builder := h.cds.get("builder")
+	first := h.send("builder", "work")
+	h.waitMessage("builder", first.ID, api.MsgDelivered)
+	h.waitPhase("builder", api.PhaseBusy)
+	res := h.up(labFleet(t, func(f *fleet.Fleet) {
+		c := f.Computers["builder"]
+		c.Harness.Model = "claude-fable-5-2"
+		f.Computers["builder"] = c
+	}), false)
+	if len(res.Staged) != 1 {
+		t.Fatalf("up while busy = %+v", res)
+	}
+	builder.set(func(f *fakeComputerd) { f.restarting = true })
+	builder.finish(api.TurnCompleted)
+	queued := h.send("builder", "queued")
+	time.Sleep(50 * time.Millisecond)
+	builder.set(func(f *fakeComputerd) {
+		f.restarting = false
+		f.emitLocked(api.EventHarnessRestarted, "", map[string]any{})
+	})
+	waitFor(t, func() bool { return readState(t, h.dir).Computers["builder"].Generation == 2 })
+	h.waitMessage("builder", queued.ID, api.MsgDelivered)
+}
