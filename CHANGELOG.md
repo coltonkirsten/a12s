@@ -4,6 +4,12 @@ Breaking changes are allowed before 1.0 when they make a12s simpler; each one is
 
 ## Unreleased
 
+## v0.14.2 (2026-12-11)
+
+A patch release, Controller-only: scoped tokens for drive cleanup, and an agent computer that restarts its harness
+with a change staged no longer hangs. Upgrading: install the new release and `a12s up` (or swap the Controller
+image). computerd and the images are unchanged, so custom images built FROM `slim:0.14.1` keep working.
+
 - Added: the `drives` token action, and agent computer scopes by prefix (`--agent-computers 'biz-*'`). `a12s token
   create janitor --actions drives --agent-computers 'biz-*'` makes a token that lists the drives of `biz-*` agent
   computers and removes the orphaned ones, so a cleanup job no longer needs the owner token. A prefix token now does
