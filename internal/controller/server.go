@@ -113,8 +113,8 @@ func (c *Controller) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/agent-computers/{c}/skills", allowOwnerOrPrefix("c", c.handleSkills))
 	mux.HandleFunc("PUT /v1/agent-computers/{c}/skills/{skill}", allowOwnerOrPrefix("c", c.handlePutSkill))
 	mux.HandleFunc("DELETE /v1/agent-computers/{c}/skills/{skill}", allowOwnerOrPrefix("c", c.handleDeleteSkill))
-	mux.HandleFunc("GET /v1/drives", allow("", "", c.handleDrives))
-	mux.HandleFunc("DELETE /v1/drives/{d}", allow("", "", c.handleRemoveDrive))
+	mux.HandleFunc("GET /v1/drives", allow(api.ActionDrives, "", c.handleDrives))
+	mux.HandleFunc("DELETE /v1/drives/{d}", allow(api.ActionDrives, "", c.handleRemoveDrive))
 
 	mux.HandleFunc("POST /v1/agent-computers/{c}/inbox", allow(api.ActionSend, "c", c.handleEnqueue))
 	mux.HandleFunc("GET /v1/agent-computers/{c}/inbox", allow(api.ActionInbox, "c", c.handleInboxList))
@@ -478,6 +478,8 @@ func (c *Controller) handleDrives(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	k := callerOf(r)
+	drives = slices.DeleteFunc(drives, func(d api.DriveRow) bool { return !k.mayDrive(d.Kind, driveRowOwner(d)) })
 	writeJSON(w, http.StatusOK, api.DrivesResponse{Drives: drives})
 }
 
@@ -486,43 +488,84 @@ func (c *Controller) drives(ctx context.Context) ([]api.DriveRow, error) {
 	if err != nil {
 		return nil, err
 	}
-	c.mu.Lock()
-	f := c.state.Fleet
-	c.mu.Unlock()
+	f := c.appliedFleet()
 	if f == nil {
 		f = &fleet.Fleet{}
 	}
 	rows := []api.DriveRow{}
 	keep := keepDrives(f)
 	for id, d := range obs.Drives {
-		row := api.DriveRow{Name: id, AttachedTo: d.AttachedTo}
-		if svc, ok := driver.ServiceOfStateDrive(id); ok {
-			row.Name, row.Kind, row.Service = driver.StateDriveName(svc), api.DriveState, svc
-			s, declared := f.Services[svc]
-			row.Orphaned = !declared
-			if declared {
-				c.mu.Lock()
-				if c.state.Fleet != nil && c.state.Manifests[svc] != nil {
-					row.Size = c.serviceStateSizeLocked(svc)
-				}
-				c.mu.Unlock()
-			}
-			_ = s
-		} else if driver.IsKeepDrive(id) {
-			row.Kind, row.Computer, row.Path = api.DriveKeep, d.Computer, d.Path
-			_, declared := keep[id]
-			row.Orphaned = !declared
-		} else if owner, ok := strings.CutPrefix(id, "home-"); ok {
-			row.Kind, row.Computer = api.DriveHome, owner
-			_, declared := f.Computers[owner]
-			row.Orphaned = !declared
-		} else {
-			continue
+		if row, ok := c.driveRow(f, keep, id, d); ok {
+			rows = append(rows, row)
 		}
-		rows = append(rows, row)
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
 	return rows, nil
+}
+
+func (c *Controller) appliedFleet() *fleet.Fleet {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.state.Fleet
+}
+
+// driveRow describes one observed drive against the Fleet f; false for a drive a12s doesn't name.
+func (c *Controller) driveRow(f *fleet.Fleet, keep map[string]string, id string, d driver.DriveState) (api.DriveRow, bool) {
+	row := api.DriveRow{Name: id, AttachedTo: d.AttachedTo}
+	if svc, ok := driver.ServiceOfStateDrive(id); ok {
+		row.Name, row.Kind, row.Service = driver.StateDriveName(svc), api.DriveState, svc
+		_, declared := f.Services[svc]
+		row.Orphaned = !declared
+		if declared {
+			c.mu.Lock()
+			if c.state.Fleet != nil && c.state.Manifests[svc] != nil {
+				row.Size = c.serviceStateSizeLocked(svc)
+			}
+			c.mu.Unlock()
+		}
+	} else if driver.IsKeepDrive(id) {
+		row.Kind, row.Computer, row.Path = api.DriveKeep, d.Computer, d.Path
+		_, declared := keep[id]
+		row.Orphaned = !declared
+	} else if owner, ok := strings.CutPrefix(id, "home-"); ok {
+		row.Kind, row.Computer = api.DriveHome, owner
+		_, declared := f.Computers[owner]
+		row.Orphaned = !declared
+	} else {
+		return row, false
+	}
+	return row, true
+}
+
+func driveRowOwner(d api.DriveRow) string {
+	if d.Kind == api.DriveState {
+		return d.Service
+	}
+	return d.Computer
+}
+
+// mayDrive reports whether the caller may see and remove a drive of this kind that belongs to owner. A narrow
+// token's agent computers don't cover Services, so it never reaches a state drive.
+func (k caller) mayDrive(kind api.DriveKind, owner string) bool {
+	switch {
+	case k.owner():
+		return true
+	case owner == "":
+		return false
+	case k.prefix() != "":
+		return k.inPrefix(owner)
+	default:
+		return kind != api.DriveState && k.may(api.ActionDrives, owner)
+	}
+}
+
+func driveForbidden(k caller, name string) error {
+	if k.prefix() != "" {
+		return outOfPrefix(k, "drive "+name)
+	}
+	return &httpError{status: http.StatusForbidden, body: api.Error{Code: api.ErrForbidden,
+		Message: k.principal + " may not touch drive " + name + ": it belongs to an agent computer outside the token",
+		Fix:     "use the owner token, or a token with drives on that agent computer"}}
 }
 
 // driveOwner is the Computer or Service a drive belongs to.
@@ -537,17 +580,27 @@ func driveOwner(id string, d driver.DriveState) string {
 	return owner
 }
 
-// handleRemoveDrive is `a12s drive rm`: the only path that destroys data.
+// handleRemoveDrive is `a12s drive rm`: the only path that destroys data. A token other than the owner's removes
+// only orphaned drives, so it can never destroy the data of an agent computer or Service the Fleet still declares.
 func (c *Controller) handleRemoveDrive(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("d")
+	k := callerOf(r)
 	c.specMu.Lock()
 	defer c.specMu.Unlock()
 	var id string
 	// A keep drive ID ends in its digest, never "-state": a Service named keep-… keeps its state drive.
-	if strings.HasPrefix(name, "home-") {
+	if owner, ok := strings.CutPrefix(name, "home-"); ok {
 		id = name
+		if !k.mayDrive(api.DriveHome, owner) {
+			fail(w, driveForbidden(k, name))
+			return
+		}
 	} else if svc, ok := strings.CutSuffix(name, "-state"); ok {
 		id = driver.StateDriveID(svc)
+		if !k.mayDrive(api.DriveState, svc) {
+			fail(w, driveForbidden(k, name))
+			return
+		}
 	} else if driver.IsKeepDrive(name) {
 		id = name
 	}
@@ -573,6 +626,24 @@ func (c *Controller) handleRemoveDrive(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !k.owner() {
+		f := c.appliedFleet()
+		if f == nil { // before the first apply every drive would look orphaned
+			fail(w, errorf(http.StatusConflict, api.ErrInUse, "drive %s: the Controller has no applied Fleet yet", name))
+			return
+		}
+		row, named := c.driveRow(f, keepDrives(f), id, d)
+		switch {
+		case !named || !k.mayDrive(row.Kind, driveRowOwner(row)):
+			fail(w, driveForbidden(k, name))
+			return
+		case !row.Orphaned:
+			fail(w, &httpError{status: http.StatusConflict, body: api.Error{Code: api.ErrInUse,
+				Message: "drive " + name + " belongs to " + driveRowOwner(row) + ", which the Fleet still declares; a token removes only orphaned drives",
+				Fix:     "remove " + driveRowOwner(row) + " first, or use the owner token"}})
+			return
+		}
+	}
 	if len(d.AttachedTo) > 0 {
 		fail(w, errorf(http.StatusConflict, api.ErrAttached, "drive %s is attached to %s", name, strings.Join(d.AttachedTo, ", ")))
 		return
@@ -584,7 +655,7 @@ func (c *Controller) handleRemoveDrive(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	c.logf("drive %s destroyed", name)
+	c.logf("drive %s destroyed by %s", name, k.principal)
 	w.WriteHeader(http.StatusNoContent)
 }
 

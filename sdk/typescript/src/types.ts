@@ -638,7 +638,7 @@ export interface ApiErrorBody {
   details?: Record<string, string>;
 }
 
-export type TokenAction = "send" | "inbox" | "status" | "events" | "power" | "stop";
+export type TokenAction = "send" | "inbox" | "status" | "events" | "power" | "stop" | "drives";
 
 /** Either `prefix`, or `actions` on `computers` (agent computer names, or "*"). */
 export interface TokenRequest {

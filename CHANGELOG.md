@@ -4,6 +4,11 @@ Breaking changes are allowed before 1.0 when they make a12s simpler; each one is
 
 ## Unreleased
 
+- Added: the `drives` token action, and agent computer scopes by prefix (`--agent-computers 'biz-*'`). `a12s token
+  create janitor --actions drives --agent-computers 'biz-*'` makes a token that lists the drives of `biz-*` agent
+  computers and removes the orphaned ones, so a cleanup job no longer needs the owner token. A prefix token now does
+  the same inside its prefix. A token other than the owner's never removes the drive of an agent computer or Service
+  the Fleet still declares (`409 in_use`); the owner's `a12s drive rm` is unchanged.
 - Fixed: an agent computer that called `restart_harness` while a Fleet change was staged behind its Turn no longer
   hangs. The Controller waited for the change to apply before delivering, but nothing started the apply after the
   restart, so the continuation never ran, the inbox waited and auto-sleep stayed blocked. Now an owed continuation

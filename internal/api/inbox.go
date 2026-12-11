@@ -150,15 +150,16 @@ const (
 	ActionEvents = "events" // read a Computer's journal stream
 	ActionPower  = "power"  // sleep and wake
 	ActionStop   = "stop"   // interrupt a Turn
+	ActionDrives = "drives" // list drives; remove an orphaned one
 )
 
-var TokenActions = []string{ActionSend, ActionInbox, ActionStatus, ActionEvents, ActionPower, ActionStop}
+var TokenActions = []string{ActionSend, ActionInbox, ActionStatus, ActionEvents, ActionPower, ActionStop, ActionDrives}
 
 // TokenRequest is owner only. A token has either a Prefix, or Actions on Computers.
 type TokenRequest struct {
 	Name      string   `json:"name"`
 	Actions   []string `json:"actions,omitempty"`
-	Computers []string `json:"computers,omitempty"` // ["*"] for every agent computer
+	Computers []string `json:"computers,omitempty"` // names, "<prefix>*" for every name with that prefix, or ["*"]
 	// Prefix makes a token that may do everything the owner can for agent computers, Services and credentials whose
 	// names start with it, and nothing else.
 	Prefix string `json:"prefix,omitempty"`

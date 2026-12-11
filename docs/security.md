@@ -146,8 +146,8 @@ Three kinds of bearer token call the owner API:
   - What its agent computers and Services point at must be inside the prefix too: `grants.send` and `uses`,
     including what they inherit from `defaults`. A default that points outside makes the write fail with
     `out_of_prefix`; the agent computer's own value (`grants: {send: []}`) overrides it.
-  - It can't read or change the whole Fleet (`GET`/`PUT /v1/fleet`), so not `defaults`, and it can't remove
-    drives or create, list or remove tokens.
+  - It can't read or change the whole Fleet (`GET`/`PUT /v1/fleet`), so not `defaults`, and it can't create, list
+    or remove tokens. It lists the drives of its names and removes only orphaned ones (see below).
   - Its specs may name any credential, so its agent computers can use the owner's keys without seeing them. It may
     set and remove only credentials whose names start with its prefix.
   - It can't set a seccomp profile (`security.seccomp`) or attach a host folder (`attach`): both widen the sandbox,
@@ -155,8 +155,15 @@ Three kinds of bearer token call the owner API:
   - It can't create, change or remove an [external Service](services.md#external-services), which points agents at
     an address outside the Fleet (`403 forbidden`); its agent computers may still `uses:` one in its prefix.
 - **A narrow token** (`a12s token create dash --actions status,events --agent-computers a,b`) may make only those
-  actions (`send`, `inbox`, `status`, `events`, `power`, `stop`) on those agent computers (or `*`). It can't change the
-  Fleet. Use it for read-only dashboards and webhooks; `a12s gateway` uses one.
+  actions (`send`, `inbox`, `status`, `events`, `power`, `stop`, `drives`) on those agent computers (names, `biz-*`
+  for every name starting with `biz-`, or `*`). It can't change the Fleet. Use it for read-only dashboards and
+  webhooks; `a12s gateway` uses one.
+
+Removing a drive destroys data, so a token other than the owner's (a prefix token, or a narrow token with `drives`)
+removes only an **orphaned** drive: one whose agent computer or Service the Fleet no longer declares, and that
+nothing has attached. A drive of a declared agent computer, asleep or awake, is `409 in_use`. A narrow token reaches
+home and keep drives of its agent computers, never a Service's state drive. A cleanup job gets the least it needs
+with `a12s token create janitor --actions drives --agent-computers 'biz-*'`.
 
 Inside a prefix token's lane, egress (`allow: ["*"]` included), image and resources are its call, and its agent
 computers can use any stored credential; only the seccomp profile and attached folders stay with the owner. One rule, the prefix, is easier to get
