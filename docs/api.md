@@ -50,6 +50,8 @@ is the owner token; `POST /v1/tokens` (or `a12s token create`) makes [scoped one
 | `POST /v1/agent-computers/{c}/inbox/hold`, `…/resume`, `…/clear` | hold, resume (`{"session": "new"}` to start fresh) or clear an inbox |
 | `GET /v1/services`, `GET /v1/services/{s}` | Service status, with `spec` as written; an [external](services.md#external-services) one has `external` (its host) and no `pin` |
 | `PUT`, `PATCH`, `DELETE /v1/services/{s}` | create or replace, change, remove a Service, like an agent computer (owner or prefix) |
+| `GET /v1/drives` | → `{drives: [{name, kind, computer?, service?, path?, size?, attachedTo?, orphaned?}]}`: home, keep and state drives; `orphaned` when the Fleet no longer declares the owner (owner, prefix, or `drives`: only its names) |
+| `DELETE /v1/drives/{d}` | → 204, destroys the drive; `409 attached` while in use. A token other than the owner's removes only orphaned drives (`409 in_use`) |
 | `POST /v1/tokens`, `GET /v1/tokens`, `DELETE /v1/tokens/{name}` | [scoped tokens](#tokens) (owner only) |
 | `GET /v1/credentials` | → `{credentials: [{name, set, usedBy, updatedAt?}]}`: every credential the Fleet names or the Controller stores, never a value (owner; a prefix token sees names inside its prefix) |
 | `PUT /v1/credentials/{name}` | `{"value": "…"}` → `{name, set, usedBy, updatedAt}`: store it; agent computers and Services that use it get it at once (owner or prefix) |
@@ -68,17 +70,19 @@ Turn has `reason: "background"` when the harness started it by itself.
 `POST /v1/tokens` (owner only) makes a token for another program and returns it, with its `secret`, once:
 
 - `{"name": "bizapp", "prefix": "biz-"}`: a prefix token. On agent computers, Services and credentials whose names
-  start with the prefix it may call every route the owner can, except the whole-Fleet ones (`GET`/`PUT /v1/fleet`),
-  drives and tokens. What its agent computers and Services send to and use (`grants.send`, `uses`, those from
+  start with the prefix it may call every route the owner can, except the whole-Fleet ones (`GET`/`PUT /v1/fleet`)
+  and tokens. What its agent computers and Services send to and use (`grants.send`, `uses`, those from
   `defaults` included) must be inside the prefix too; its specs may name any credential.
   It can't add, change or drop an agent computer's own `security.seccomp` or `attach`, change the `image` of one
   with `attach`, or create, change or remove an external Service (`external`) (`403 forbidden`): only the owner does.
   `GET /v1/status`, `/v1/agent-computers`, `/v1/services` and `/v1/credentials` list only names inside it, and its
   status and write responses carry no Fleet-wide warnings. Anything outside is `403 out_of_prefix`; the whole-Fleet
-  routes, drives and tokens are `403 forbidden`. See [Security: Tokens](security.md#tokens).
+  routes and tokens are `403 forbidden`. It lists and removes drives like a `drives` token (below). See [Security: Tokens](security.md#tokens).
 - `{"name": "dash", "actions": ["status", "events"], "computers": ["a", "b"]}`: a narrow token, for those actions
-  (`send`, `inbox`, `status`, `events`, `power`, `stop`) on those agent computers (or `["*"]`). A token with `send`
-  sees only its own Messages.
+  (`send`, `inbox`, `status`, `events`, `power`, `stop`, `drives`) on those agent computers: names, `"<prefix>*"`
+  for every name with that prefix, or `["*"]`. A token with `send`
+  sees only its own Messages. A token with `drives` lists the home and keep drives of its agent computers and
+  removes only orphaned ones (the Fleet no longer declares the agent computer): `409 in_use` otherwise.
 
 A token has `prefix` or `actions`, not both. `GET /v1/tokens` lists them (no secrets), each with `createdAt` and
 `lastUsedAt` (when it last authenticated, recorded at most once a minute; absent if never); `DELETE /v1/tokens/{name}`
@@ -267,7 +271,7 @@ Every error is JSON with a stable `code`, a `message`, and usually a `fix` line 
 | `not_found`, `unknown_request` | 404 | No such agent computer, Service, Message or Turn. |
 | `busy`, `conflict`, `not_idle`, `idempotency_conflict` | 409 | The agent computer is busy, or the request conflicts with an earlier one. |
 | `exists` | 409 | A create-only write (`If-None-Match: *`) named an agent computer or Service that exists. |
-| `in_use` | 409 | Removing a credential that an agent computer or Service still names; the message lists them. |
+| `in_use` | 409 | Removing a credential that an agent computer or Service still names; the message lists them. A token other than the owner's removing a drive the Fleet still declares. |
 | `attached` | 409 | `DELETE /v1/drives/{d}` on a drive an agent computer or Service is using. |
 | `withdrawn`, `discarded`, `expired`, `replaced`, `already_claimed`, `already_delivered` | 409 | The Message already ended or was taken. |
 | `gone` | 410 | It existed and is gone. |

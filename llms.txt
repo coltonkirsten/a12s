@@ -424,11 +424,14 @@ A page with a send box and live events: https://github.com/coltonkirsten/a12s-co
 - Events (SSE): GET /v1/events is the whole Fleet on one stream (?agentComputers=a,b filters); GET
   /v1/agent-computers/{c}/events is one journal (?turn=<id> replays one Turn, then stays open: stop at its
   turn.finished). Last-Event-ID resumes, `event: head` marks live, `event: gap` = events lost (resync: /v1/status).
-- Tokens (owner only): POST /v1/tokens {"name", "prefix"} or {"name", "actions", "computers": [names] or ["*"]}
+- Tokens (owner only): POST /v1/tokens {"name", "prefix"} or {"name", "actions", "computers": [names, "<prefix>*"] or ["*"]}
   → {…, secret} (shown once). A prefix token may do what the owner can on agent computers, Services and credentials
   whose names start with its prefix; their grants.send and uses (defaults included: override a default grant outside
-  it) must stay inside it, else 403 out_of_prefix. /v1/fleet, drives, tokens, security.seccomp, attach and external
+  it) must stay inside it, else 403 out_of_prefix. /v1/fleet, tokens, security.seccomp, attach and external
   Services are 403 forbidden.
+- Drives: GET /v1/drives lists home, state and keep drives, `orphaned` when the Fleet no longer declares their owner.
+  A token other than the owner's (prefix, or the `drives` action) sees and removes only drives of names it covers,
+  and removes only orphaned ones (else 409 in_use); the owner removes any detached drive.
   Reads list only its names.
 - Error codes an app branches on: not_found (404), exists, in_use, busy (409), no_grant, forbidden, out_of_prefix
   (403), version_mismatch (412), inbox_full (429), asleep (503).
@@ -461,8 +464,8 @@ PUT /v1/agent-computers/{c}/files               owner, or prefix
 GET /v1/agent-computers/{c}/skills              owner, or prefix
 PUT /v1/agent-computers/{c}/skills/{skill}      owner, or prefix
 DELETE /v1/agent-computers/{c}/skills/{skill}   owner, or prefix
-GET /v1/drives                                  owner
-DELETE /v1/drives/{d}                           owner
+GET /v1/drives                                  drives
+DELETE /v1/drives/{d}                           drives
 POST /v1/agent-computers/{c}/inbox              send
 GET /v1/agent-computers/{c}/inbox               inbox
 GET /v1/agent-computers/{c}/inbox/{id}          send or inbox

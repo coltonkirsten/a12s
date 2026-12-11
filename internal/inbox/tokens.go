@@ -131,5 +131,8 @@ func Allows(t *api.Token, action, computer string) bool {
 	if !slices.Contains(t.Actions, action) {
 		return false
 	}
-	return computer == "" || slices.Contains(t.Computers, "*") || slices.Contains(t.Computers, computer)
+	return computer == "" || slices.ContainsFunc(t.Computers, func(n string) bool {
+		p, glob := strings.CutSuffix(n, "*")
+		return n == computer || glob && strings.HasPrefix(computer, p)
+	})
 }

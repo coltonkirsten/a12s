@@ -300,11 +300,12 @@ func checkNarrowToken(req api.TokenRequest) error {
 		}
 	}
 	if len(req.Computers) == 0 {
-		return bad("a token needs at least one agent computer", "pass --agent-computers name,... or --agent-computers '*'")
+		return bad("a token needs at least one agent computer", "pass --agent-computers name,..., --agent-computers 'biz-*' or --agent-computers '*'")
 	}
 	for _, n := range req.Computers {
-		if n != "*" && !fleet.ValidName(n) {
-			return bad("invalid agent computer name "+strconv.Quote(n), "")
+		p, glob := strings.CutSuffix(n, "*")
+		if glob && p != "" && !prefixRE.MatchString(p) || !glob && !fleet.ValidName(n) {
+			return bad("invalid agent computer name "+strconv.Quote(n), "use a name, a prefix ending in * (biz-*), or *")
 		}
 	}
 	return nil

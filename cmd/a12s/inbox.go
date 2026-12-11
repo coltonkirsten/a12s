@@ -335,7 +335,7 @@ func runToken(g *globals, args []string) error {
 	sub, args := args[0], args[1:]
 	fs := g.flags("token " + sub)
 	actions := fs.String("actions", "", "with create: comma-separated actions ("+strings.Join(api.TokenActions, ",")+")")
-	computers := fs.String("agent-computers", "", "with create: comma-separated agent computers, or *")
+	computers := fs.String("agent-computers", "", "with create: comma-separated agent computers, prefixes ending in * (biz-*), or *")
 	prefix := fs.String("prefix", "", "with create: a token with every power over names that start with this, and none outside")
 	asJSON := &g.json
 	pos, err := parse(fs, args)
