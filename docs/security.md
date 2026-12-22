@@ -174,8 +174,16 @@ reach, read or change anything outside its prefix.
 ## Secrets
 
 See [Credentials](credentials.md). In short: in the Controller's state volume (`credentials.json`, 0600), on tmpfs
-in the container, never in an image, config, argv or on a drive. Anyone with access to Docker can read the stored file, but they can already exec into an agent computer and
-read `/run/a12s/secrets`. No API call returns a value: `GET /v1/credentials` lists names only.
+in the container, never in an image, config, argv or on a drive. Anyone with access to Docker can read the stored
+file. No API call returns a value: `GET /v1/credentials` lists names only.
+
+**The Claude login never enters an agent computer.** The egress proxy adds it to requests to the Claude API
+([how](credentials.md#the-claude-login-stays-on-the-controller)), so an agent can use the model as that login but can't
+read, copy or send the login anywhere. The login is in no log, event or error. Every other credential an agent computer
+names is readable by its agent.
+
+Claude Code can give each command it runs a token to its own session's message socket. a12s doesn't use that socket and
+keeps Claude Code from opening it, so there is no such token.
 
 ## Inbox bodies are untrusted
 
@@ -191,5 +199,8 @@ the agent so. See [Inbox](inbox.md#what-the-agent-sees).
   `restart_harness`.
 - A Service program can copy its own secret into its state drive; choose Service programs the way you choose MCP
   servers.
-- A credential file is still a file: the certificate registry and per-start lifetime limit the damage of a copied
+- An agent can spend its Claude login: anything it runs can call the model through the proxy. Limit that with the
+  login's own limits (a Claude Console spend limit, for an API key).
+- Every credential but the Claude login is readable by the agents that name it, so give each the narrowest key that
+  works. A credential file is still a file: the certificate registry and per-start lifetime limit the damage of a copied
   key, but can't prevent the copy.

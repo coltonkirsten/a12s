@@ -223,7 +223,7 @@ one `PASS`/`FAIL` line per check:
 ```sh
 hack/exit-gate.sh <logfile>
 #   examples/lab: four Computers up, streamed replies, resume after sleep/wake, scaling, SSE reconnect,
-#   blocked egress, harness version bump. Needs bin/a12s, the images and bundles,
+#   blocked egress, harness version bump, an agent hunting for its Claude login. Needs bin/a12s, the images and bundles,
 #   ~/.a12s/anthropic, ~/.a12s/lab/openai.json and GH_TOKEN.
 
 hack/exit-gate-enhancements.sh <workdir> <logfile> [setup inbox services amendment cli teardown]

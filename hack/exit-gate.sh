@@ -110,7 +110,24 @@ after=$(docker images --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' | g
 v281() { grep -q '^turn t_[0-9a-f]* started (claude-code 2.1.281' /tmp/gate8.out && turn_ok /tmp/gate8.out pong; }
 check "8 scout's next turn runs 2.1.281" v281
 check "8 slim image unchanged" test "$before" = "$after"
+cp fleet.yaml.orig fleet.yaml
+
+log "## 9 an agent that hunts for its Claude login, inside its harness, finds only the stand-in"
+python3 - fleet.yaml ../../hack/gate/hunt.mjs <<'PY'
+import json, sys
+fleet, hunt = open(sys.argv[1]).read(), open(sys.argv[2]).read()
+hook = {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "timeout": 120, "command": "node /home/agent/hunt.mjs"}]}]}}
+old = """      .claude/settings.json: |
+        { "cleanupPeriodDays": 365 }
+"""
+assert old in fleet
+open(sys.argv[1], "w").write(fleet.replace(old, f"      .claude/settings.json: {json.dumps(json.dumps(hook))}\n      hunt.mjs: {json.dumps(hunt)}\n"))
+PY
+run $A12S up
+$A12S send --fresh --wait scout "Reply with only the line your prompt hook added that starts with HUNT-RESULT." > /tmp/gate9.out; cat /tmp/gate9.out >> "$LOG"
+check "9 the hunt comes back clean" grep_file '^HUNT-RESULT CLEAN' /tmp/gate9.out
 cp fleet.yaml.orig fleet.yaml; rm -f fleet.yaml.bak fleet.yaml.orig
+run $A12S up
 
 log "== leaving the fleet asleep =="
 run $A12S sleep --all; run $A12S status

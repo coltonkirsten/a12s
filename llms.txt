@@ -69,8 +69,11 @@ brew install coltonkirsten/tap/a12s   # macOS/Linux; `a12s version` prints the r
 claude setup-token                    # browser sign-in, prints a long-lived sk-ant-oat01-… token
 ```
 
-Credential for `anthropic`: a `claude setup-token` token (recommended; Claude subscription) or an Anthropic API key
-(`sk-ant-api…`), not a copy of your interactive Claude login. Codex: `openai` = the auth.json
+Credential for `anthropic`: a `claude setup-token` token (your own Claude subscription, for your own agents) or an
+Anthropic API key (`sk-ant-api…`; required when the agents serve other people), not a copy of your interactive Claude
+login. It never enters an agent computer: the agent gets a stand-in and the Controller's proxy puts the real login on
+its requests to api.anthropic.com (messages, models and Claude Code's own routes; others are 403). Agents can read every
+other credential they name. Codex: `openai` = the auth.json
 form of an OpenAI API key, `{"auth_mode":"apikey","OPENAI_API_KEY":"sk-…"}` (Codex ignores a bare key).
 - `a12s creds set <name>` reads ONE line when typed or pasted (not echoed), or all of stdin when piped. The setup
   token prints wrapped over several terminal lines: pasting it stores only the first piece and Turns fail to
@@ -142,7 +145,7 @@ Agent computer fields (all optional except a harness, image and credential, whic
   defaults.skills is a shared set; at most 1 MiB per agent computer, apart from files. The agent saves skills of its
   own with the `save_skill` / `delete_skill` system tools: kept by the Controller outside the Fleet (a12s up never
   touches them), listed with GET /v1/agent-computers/{c}/skills (source fleet or agent).
-- credentials: [names]. anthropic → Claude Code, openai → Codex, github → GH_TOKEN/GITHUB_TOKEN, any other name →
+- credentials: [names]. anthropic → Claude Code (a stand-in; replacing the value restarts nothing), openai → Codex, github → GH_TOKEN/GITHUB_TOKEN, any other name →
   file /run/a12s/secrets/<name> (the agent can read that file, but not list the directory: put the exact path in its
   instructions). The list ADDS to the defaults' list (the one list that doesn't replace): with defaults [anthropic],
   `credentials: [stripe]` gives it both. A credential with no value yet doesn't fail the write: it warns and the
