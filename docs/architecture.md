@@ -37,7 +37,9 @@ The Controller runs in a container started by `a12s up` (`ghcr.io/coltonkirsten/
   containers. It never returns a value.
 - **Is the CA** and issues a certificate per agent computer or Service start. The CA key lives on the Controller's state
   volume.
-- **Runs the egress proxy** on port 3128 of every internal network.
+- **Runs the egress proxy** on port 3128 of every internal network. It tunnels without reading, except tunnels to the
+  Claude API from agent computers with the `anthropic` credential: those it ends, to put the login on
+  ([Credentials](credentials.md#the-claude-login-stays-on-the-controller)).
 - **Proxies event streams** from computerd to API clients.
 
 ### Owner API

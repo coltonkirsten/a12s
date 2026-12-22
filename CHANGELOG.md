@@ -4,6 +4,27 @@ Breaking changes are allowed before 1.0 when they make a12s simpler; each one is
 
 ## Unreleased
 
+## v0.15.0 (2026-12-22)
+
+A minor release about the Claude login: agents can no longer read it. Upgrading: install the new release and
+`a12s up`; agent computers restart once, at their next idle boundary, and keep their sessions. Rebuild custom images
+FROM the new `slim` under new tags: computerd changed. Then replace the login once (`claude setup-token` or a new API
+key, `a12s creds set anthropic`) and revoke the old one, since agents could read it until now.
+
+- Changed: the `anthropic` credential stays on the Controller. Agent computers get a public stand-in, and the egress
+  proxy puts the login on their requests to the Claude API. Claude Code runs unmodified. See
+  [Credentials](docs/credentials.md#the-claude-login-stays-on-the-controller). Other credentials (`openai`, `github`,
+  your own names) and Services' credentials work as before and stay readable where they are named.
+- Changed: replacing the Claude login no longer restarts the agents that use it. Switching between a setup token and
+  an API key still restarts the harness at the next idle boundary.
+- Changed: Claude Code's session message socket is off, so commands no longer get `CLAUDE_CODE_MESSAGING_TOKEN`.
+- Changed: with the Fleet's login, an agent reaches only the messages, models and Claude Code routes of the Claude API.
+  Others, such as message batches and the Files API, are `403`; a program that needs them uses a key of its own under another name.
+- Breaking: `anthropic` no longer takes a JSON login file. A stored one is dropped at upgrade and the agent computers that
+  use it wait in Provisioning: set a setup token or an API key with `a12s creds set anthropic`.
+- Breaking: a program in an agent computer with its own trust store (Java) must trust `/run/a12s/trust/fleet-ca.crt` to
+  call `api.anthropic.com`. Node, curl and Python work without a change.
+
 ## v0.14.2 (2026-12-11)
 
 A patch release, Controller-only: scoped tokens for drive cleanup, and an agent computer that restarts its harness

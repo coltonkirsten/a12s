@@ -3,7 +3,7 @@ import { chownSync, existsSync, readFileSync, renameSync, rmSync, watch, writeFi
 import { join } from 'node:path';
 import { ResumeError, type Adapter, type AdapterEvent, type McpServer, type RunningTurn, type TaskEvent, type ToolEvent, type TurnStatus } from './adapters/adapter.js';
 import type { Config, HarnessKind } from './config.js';
-import { credentialFiles, credentialGeneration, wireCredentials, type Wiring } from './credentials.js';
+import { codexLogin, credentialGeneration, wireCredentials, type Wiring } from './credentials.js';
 import { Detached, detachedPrompt, LinuxProcesses, tailOf, type DetachedTask, type ProcessTable } from './detached.js';
 import { homeDisk, isDiskFull, nextLevel, type DiskLevel, type DiskUsage } from './disk.js';
 import type { InboxOutcome, InboxRecord, Journal } from './journal.js';
@@ -263,7 +263,7 @@ export class Computer {
     if (this.credentialTimer) return; // started again after a full disk: the timers already run
     this.credentialTimer = setInterval(() => void this.applyCredentials(), this.credentialPollMs);
     this.credentialTimer.unref();
-    this.watchCredentialFiles();
+    this.watchCodexLogin();
     if (this.detached) {
       this.scanTimer = setInterval(() => this.scanDetached(), this.scanMs);
       this.scanTimer.unref();
@@ -951,22 +951,21 @@ export class Computer {
    * A harness refreshing its token replaces the symlink with a regular file on the home drive; reclaim it right away
    * (debounced) instead of waiting for the turn to end. The watch only yields file names; the work runs as the agent.
    */
-  private watchCredentialFiles(): void {
-    for (const [dir, name] of credentialFiles(this.cfg)) {
-      try {
-        const w = watch(dir, (_event, file) => {
-          if (file !== name || this.reclaimTimer) return;
-          this.reclaimTimer = setTimeout(() => {
-            this.reclaimTimer = null;
-            this.wire(this.running?.turnId ?? null);
-          }, RECLAIM_DEBOUNCE_MS);
-        });
-        w.on('error', () => w.close());
-        w.unref();
-        this.watchers.push(w);
-      } catch {
-        // dir missing: the after-turn reclaim still covers it
-      }
+  private watchCodexLogin(): void {
+    const { dir, file: login } = codexLogin(this.cfg);
+    try {
+      const w = watch(dir, (_event, file) => {
+        if (file !== login || this.reclaimTimer) return;
+        this.reclaimTimer = setTimeout(() => {
+          this.reclaimTimer = null;
+          this.wire(this.running?.turnId ?? null);
+        }, RECLAIM_DEBOUNCE_MS);
+      });
+      w.on('error', () => w.close());
+      w.unref();
+      this.watchers.push(w);
+    } catch {
+      // dir missing: the after-turn reclaim still covers it
     }
   }
 

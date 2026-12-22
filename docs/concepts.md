@@ -128,8 +128,8 @@ client that connects while a sub-agent runs can attribute the sub-agent's tool c
   background work, and a config change that restarts the agent computer waits for the same idle.
 - **What ends the session, and its background work with it:** `a12s stop` (and the SDKs' `stop()`), sleep (manual
   or automatic), `restart_harness`, a Message sent with `--fresh`, applying a config change, and the agent computer
-  stopping or restarting. A rotated credential reaches a long-lived harness only by restarting it, so it is applied
-  once no background work runs. Background work meant to run long (a dev server, say) keeps a config change staged
+  stopping or restarting. A rotated credential reaches a long-lived harness only by restarting it (the Claude login
+  [needs no restart](credentials.md#the-claude-login-stays-on-the-controller)), so it is applied once no background work runs. Background work meant to run long (a dev server, say) keeps a config change staged
   and the agent computer awake until its time limit or `a12s stop <name>` ends it; Messages are still delivered
   meanwhile, on the running generation. A harness that crashes fails the running Turn; the
   next Turn resumes the session in a new process.

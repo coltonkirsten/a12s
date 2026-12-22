@@ -9,13 +9,12 @@ import { testConfig } from './helpers.js';
 test('credentials are wired by name; generation is read from .generation', () => {
   const cfg = testConfig({ credentials: ['anthropic', 'openai', 'github', 'npm'] });
   assert.equal(credentialGeneration(cfg), null);
-  writeFileSync(join(cfg.secretsDir, 'anthropic'), '{"claudeAiOauth":{}}');
+  writeFileSync(join(cfg.secretsDir, 'anthropic'), 'sk-ant-oat01-a12s-stand-in');
   writeFileSync(join(cfg.secretsDir, 'openai'), 'sk-test\n');
   writeFileSync(join(cfg.secretsDir, 'github'), 'ghp_test\n');
   writeFileSync(join(cfg.secretsDir, '.generation'), '3\n');
   const w = wireCredentials(cfg);
-  assert.equal(readlinkSync(join(cfg.claudeConfigDir, '.credentials.json')), join(cfg.secretsDir, 'anthropic'));
-  assert.deepEqual(w.env, { OPENAI_API_KEY: 'sk-test', GH_TOKEN: 'ghp_test', GITHUB_TOKEN: 'ghp_test' });
+  assert.deepEqual(w.env, { CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-a12s-stand-in', OPENAI_API_KEY: 'sk-test', GH_TOKEN: 'ghp_test', GITHUB_TOKEN: 'ghp_test' });
   assert.deepEqual(w.missing, ['npm']);
   assert.equal(credentialGeneration(cfg), 3);
 
@@ -28,14 +27,14 @@ test('a credential file a harness rewrote on the home drive goes back to tmpfs a
   const { lstatSync, readFileSync } = await import('node:fs');
   const { Computer } = await import('../computer.js');
   const { Journal } = await import('../journal.js');
-  const { ClaudeAdapter } = await import('../adapters/claude.js');
+  const { CodexAdapter } = await import('../adapters/codex.js');
   const { fixtures, until } = await import('./helpers.js');
-  const cfg = testConfig({ credentials: ['anthropic'] });
-  const secret = join(cfg.secretsDir, 'anthropic');
-  const link = join(cfg.claudeConfigDir, '.credentials.json');
-  writeFileSync(secret, '{"claudeAiOauth":{"accessToken":"original"}}', { mode: 0o600 });
+  const cfg = testConfig({ harness: { kind: 'codex', version: '0.0.0', model: null }, credentials: ['openai'] });
+  const secret = join(cfg.secretsDir, 'openai');
+  const link = join(cfg.codexHome, 'auth.json');
+  writeFileSync(secret, '{"tokens":"original"}', { mode: 0o600 });
   const journal = new Journal(join(cfg.stateDir, 'journal.db'), cfg.computer);
-  const adapter = new ClaudeAdapter({ cfg, credentialEnv: () => ({ FAKE_MODE: 'refresh', FAKE_HOLD_MS: '3000' }), mcpServers: {} }, join(fixtures, 'fake-claude.js'));
+  const adapter = new CodexAdapter({ cfg, credentialEnv: () => ({ FAKE_MODE: 'refresh', FAKE_HOLD_MS: '3000' }), mcpServers: {} }, join(fixtures, 'fake-codex.js'));
   const computer = new Computer(cfg, journal, adapter, {});
   await computer.start();
   assert.ok(lstatSync(link).isSymbolicLink());
@@ -48,7 +47,7 @@ test('a credential file a harness rewrote on the home drive goes back to tmpfs a
   assert.match(readFileSync(secret, 'utf8'), /refreshed/, 'fresh token kept, on tmpfs');
   assert.equal(lstatSync(secret).mode & 0o777, 0o600);
   const diag = journal.after(0, t.turnId, 100).find((e) => e.type === 'diagnostic');
-  assert.deepEqual(diag?.data, { message: 'refreshed credential moved back onto tmpfs', names: ['anthropic'] });
+  assert.deepEqual(diag?.data, { message: 'refreshed credential moved back onto tmpfs', names: ['openai'] });
   await computer.shutdown(100);
   journal.close();
 });

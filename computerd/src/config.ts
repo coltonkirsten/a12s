@@ -5,6 +5,9 @@ export type HarnessKind = 'claude-code' | 'codex';
 export const AGENT_UID = 1000;
 export const AGENT_GID = 1000;
 
+/** The credential the Controller keeps: what is injected under this name is a stand-in that only says its kind. */
+export const CLAUDE_LOGIN = 'anthropic';
+
 export interface Config {
   computer: string;
   fleet: string;
@@ -36,6 +39,8 @@ export interface Config {
   runDir: string;
   secretsDir: string;
   tlsDir: string;
+  /** What the harness trusts for TLS when the Controller ends its tunnels to the Claude API. */
+  trustDir: string;
   sockPath: string;
   claudeConfigDir: string;
   codexHome: string;
@@ -80,6 +85,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     runDir,
     secretsDir: join(runDir, 'secrets'),
     tlsDir: join(runDir, 'tls'),
+    trustDir: join(runDir, 'trust'),
     sockPath: join(runDir, 'sock', 'computerd.sock'),
     claudeConfigDir: join(agentHome, '.claude'),
     codexHome: join(agentHome, '.codex'),

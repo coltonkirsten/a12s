@@ -115,7 +115,7 @@ The end-to-end scripts (`hack/`) are not in CI: they make real model calls with 
 Push a tag; `.github/workflows/release.yml` does the rest on GitHub's runners:
 
 ```sh
-git tag -a v0.14.2 -m v0.14.2 origin/main && git push origin v0.14.2
+git tag -a v0.15.0 -m v0.15.0 origin/main && git push origin v0.15.0
 ```
 
 It pushes the images (linux/amd64 and linux/arm64), publishes the default harness bundles if missing, runs
@@ -145,7 +145,7 @@ For emergencies only (Actions unavailable); the release workflow above is the wa
 machine with Docker, on an up-to-date main whose CI passed:
 
 ```sh
-make release VERSION=0.14.2
+make release VERSION=0.15.0
 ```
 
 `scripts/release.sh` builds from a clean checkout of `origin/main`. It pushes the slim and controller images to
@@ -223,7 +223,7 @@ one `PASS`/`FAIL` line per check:
 ```sh
 hack/exit-gate.sh <logfile>
 #   examples/lab: four Computers up, streamed replies, resume after sleep/wake, scaling, SSE reconnect,
-#   blocked egress, harness version bump. Needs bin/a12s, the images and bundles,
+#   blocked egress, harness version bump, an agent hunting for its Claude login. Needs bin/a12s, the images and bundles,
 #   ~/.a12s/anthropic, ~/.a12s/lab/openai.json and GH_TOKEN.
 
 hack/exit-gate-enhancements.sh <workdir> <logfile> [setup inbox services amendment cli teardown]
