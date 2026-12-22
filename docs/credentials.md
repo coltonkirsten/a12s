@@ -41,9 +41,9 @@ each request:
   Claude Code runs unmodified, with the real API address, and keeps every feature. All other hosts are tunneled unread.
 - **It goes by who is calling**, not by the stand-in: each agent computer reaches the proxy on its own network. A
   stand-in sent by anyone else, or to any other host, is only the stand-in.
-- **The login reaches only what Claude Code needs**: messages (batches and token counting included), models, and the
-  settings and telemetry routes Claude Code calls. Anything else, such as minting an API key, reading the account or the
-  Files API, is `403` and an `egress.denied` event. A redirect from the API is an error, never followed or passed on.
+- **The login reaches only what Claude Code needs**: messages, token counting, models, and the
+  settings and telemetry routes Claude Code calls. Anything else, such as minting an API key, reading the account, message
+  batches or the Files API, is `403` and an `egress.denied` event. A redirect from the API is an error, never followed or passed on.
 - **A program with an Anthropic key of its own** in the agent computer keeps working: a request without the stand-in
   passes through as it came.
 - **Changing the login restarts nothing.** The next request uses the new value, on open connections too, and

@@ -50,14 +50,18 @@ func checkClaudeLogin(value []byte) error {
 }
 
 // claudeRoutes is what a request with the stand-in may reach: the model and what Claude Code asks for beside it. The
-// login can do more, minting keys among it, so anything else is refused. A path ending in / covers what is below it.
+// login can do more, such as mint keys and read what others on it made, so anything else is refused. A path ending in / covers what is below it.
 var claudeRoutes = []struct{ method, path string }{
-	{"", "/v1/messages"},
-	{"", "/v1/messages/"},
+	{"POST", "/v1/messages"},
+	{"POST", "/v1/messages/count_tokens"},
+	{"POST", "/v1/messages/evaluate_safeguards"},
+	{"POST", "/v1/messages/threads/"},
 	{"GET", "/v1/models"},
 	{"GET", "/v1/models/"},
 	{"GET", "/api/claude_cli/bootstrap"},
-	{"GET", "/api/claude_code/"},
+	{"GET", "/api/claude_code/settings"},
+	{"GET", "/api/claude_code/policy_limits"},
+	{"GET", "/api/claude_code/organizations/metrics_enabled"},
 	{"POST", "/api/claude_code/metrics"},
 	{"GET", "/api/claude_code_penguin_mode"},
 	{"POST", "/api/eval/"},
@@ -72,8 +76,7 @@ func claudeRouteOpen(method string, u *url.URL) bool {
 		return false
 	}
 	return slices.ContainsFunc(claudeRoutes, func(r struct{ method, path string }) bool {
-		methodOK := r.method == method || r.method == "" && slices.Contains([]string{"GET", "POST", "DELETE"}, method)
-		return methodOK && (p == r.path || strings.HasSuffix(r.path, "/") && strings.HasPrefix(p, r.path))
+		return r.method == method && (p == r.path || strings.HasSuffix(r.path, "/") && strings.HasPrefix(p, r.path))
 	})
 }
 

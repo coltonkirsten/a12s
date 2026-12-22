@@ -223,7 +223,7 @@ func TestGateUnderAttack(t *testing.T) {
 	}
 	mine := bearer(standInSubscription)
 	for _, target := range []string{
-		"/api/oauth/claude_cli/create_api_key", "/api/oauth/profile", "/v1/oauth/token", "/v1/files", "/v1/organizations/me", "/",
+		"/api/oauth/claude_cli/create_api_key", "/api/oauth/profile", "/v1/oauth/token", "/v1/files", "/v1/messages/batches", "/api/claude_code/user_settings", "/v1/organizations/me", "/",
 		"/v1/messages/../files", "/v1/messages/%2e%2e/files", "/v1/messages/..%2ffiles", "/v1//files", "/v1/messages/..\\files", "/v1/messages/..;/files",
 	} {
 		refused("route "+target, scout, "POST", target, mine, 403)
