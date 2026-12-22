@@ -9,6 +9,8 @@ export interface HarnessDeps {
   credentialEnv: () => Record<string, string>;
   /** MCP servers a long-lived harness (Codex) is spawned with before its first turn. */
   mcpServers: Record<string, McpServer>;
+  /** Where the harness finds the certificates to trust (trustGate). */
+  trustEnv?: Record<string, string>;
   /** Service wiring: A12S_SERVICE_<SVC>_<PORT> addresses. */
   wiringEnv?: Record<string, string>;
 }
@@ -34,7 +36,7 @@ export function harnessEnv(deps: HarnessDeps): Record<string, string> {
     // The substrate's bypass hosts (a cloud metadata server) add to the proxy's, never replace them.
     env[k] = (k === 'NO_PROXY' || k === 'no_proxy') && env[k] ? `${env[k]},${v}` : v;
   }
-  return { ...env, ...(deps.wiringEnv ?? {}), ...deps.credentialEnv() };
+  return { ...env, ...(deps.trustEnv ?? {}), ...(deps.wiringEnv ?? {}), ...deps.credentialEnv() };
 }
 
 /** Spawns a harness process as the agent user (uid/gid 1000) when computerd is root. */

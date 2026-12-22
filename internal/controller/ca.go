@@ -192,6 +192,10 @@ func (ca *CA) ControllerServerCert(host string) (Leaf, error) {
 	if ip := net.ParseIP(host); ip != nil {
 		return ca.issueSAN(host, nil, []net.IP{ip}, nil, x509.ExtKeyUsageServerAuth)
 	}
+	return ca.ServerCert(host)
+}
+
+func (ca *CA) ServerCert(host string) (Leaf, error) {
 	return ca.issue(host, []string{host}, x509.ExtKeyUsageServerAuth)
 }
 

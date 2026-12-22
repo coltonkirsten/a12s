@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -450,6 +451,10 @@ func Run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
+	proxy, err := c.newProxy()
+	if err != nil {
+		return err
+	}
 	type served struct {
 		srv *http.Server
 		ln  net.Listener
@@ -461,9 +466,10 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	all = append(all,
 		served{&http.Server{Handler: c.MTLSHandler(), TLSConfig: serverTLS, ReadHeaderTimeout: 10 * time.Second}, tls.NewListener(mtlsLn, serverTLS)},
-		served{&http.Server{Handler: c.newProxy(), ReadHeaderTimeout: 10 * time.Second}, proxyLn},
+		served{&http.Server{Handler: proxy, ReadHeaderTimeout: 10 * time.Second}, proxyLn},
 	)
 	c.Start(ctx)
+	go proxy.Claude.Run(ctx)
 	errc := make(chan error, len(all))
 	for _, s := range all {
 		go func() { errc <- s.srv.Serve(s.ln) }()
@@ -517,10 +523,31 @@ func listenAPI(addr string, extra driver.TLSAPI, ca *CA) ([]net.Listener, error)
 	return nil, err
 }
 
-func (c *Controller) newProxy() *Proxy {
+func (c *Controller) newProxy() (*Proxy, error) {
 	p := NewProxy(c.identify, c.policy, c.denied)
 	p.Internal = c.internalTarget
-	return p
+	leaf, err := c.ca.ServerCert(claudeHost)
+	if err != nil {
+		return nil, err
+	}
+	cert, err := leaf.TLS()
+	if err != nil {
+		return nil, err
+	}
+	p.Claude = NewClaudeGate(cert, func(ctx context.Context) (net.Conn, error) { return p.dialHost(ctx, claudeHost) }, c.logger)
+	p.Claude.Login = c.claudeLogin
+	p.Claude.Refused = func(computer, reason string) { c.denied(computer, claudeHost, 443, reason) }
+	return p, nil
+}
+
+// claudeLogin is the login of an agent computer whose running generation names it, never a Service's.
+func (c *Controller) claudeLogin(computer string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if rec := c.state.Computers[computer]; rec == nil || !rec.Active.Claude {
+		return ""
+	}
+	return strings.TrimSpace(string(c.creds[claudeLogin]))
 }
 
 // identify logs every refusal: a refused connection is an agent computer whose egress the Driver cannot attribute.
@@ -542,7 +569,9 @@ func (c *Controller) policy(name string) (Policy, bool) {
 	if c.state.Fleet == nil || rec == nil {
 		return Policy{}, false
 	}
-	return NewPolicy(rec.Active.Allow, rec.Active.SignInHosts), true
+	p := NewPolicy(rec.Active.Allow, rec.Active.SignInHosts)
+	p.Claude = rec.Active.Claude
+	return p, true
 }
 
 func (c *Controller) egressModeLocked(rec *Record) string {

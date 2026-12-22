@@ -16,6 +16,7 @@ import { Journal } from './journal.js';
 import { controllerCall, sendToInbox, type TlsMaterial } from './send.js';
 import { Skills } from './skills.js';
 import { apiHandler, controllerOnly, localHandler } from './server.js';
+import { trustGate } from './trust.js';
 import { parseUses, wire } from './wiring.js';
 
 function log(message: string): void {
@@ -53,7 +54,7 @@ async function main(): Promise<void> {
 
   const wiring = await wire(parseUses(cfg.uses), cfg.proxy, log);
   const servers = { ...wiring.mcpServers, ...mcpServers(cfg) };
-  const deps: HarnessDeps = { cfg, credentialEnv: () => credentialEnv(cfg), mcpServers: servers, wiringEnv: wiring.env };
+  const deps: HarnessDeps = { cfg, credentialEnv: () => credentialEnv(cfg), mcpServers: servers, trustEnv: trustGate(cfg, tls.ca), wiringEnv: wiring.env };
   const adapter: Adapter = cfg.harness.kind === 'codex' ? new CodexAdapter(deps) : new ClaudeAdapter(deps);
   const computer = new Computer(cfg, journal, adapter, servers);
   const skills = cfg.controller ? new Skills(cfg, (method, path, payload, headers) => controllerCall(cfg, tls, method, path, payload, headers), log) : null;

@@ -453,7 +453,7 @@ func (c *Controller) ensureServicePower(ctx context.Context, name string, runnin
 	c.mu.Lock()
 	r := c.srtLocked(name)
 	phase := r.phase
-	material := c.credsHashLocked(c.state.Fleet.Services[name].Credentials)
+	material := credsHash(c.state.Fleet.Services[name].Credentials, c.creds)
 	rotate := running && material != "" && r.credsHash != material && len(c.state.Fleet.Services[name].Credentials) > 0
 	missing := missingCredentials(c.state.Fleet.Services[name].Credentials, c.creds)
 	c.mu.Unlock()
@@ -606,7 +606,7 @@ func (c *Controller) injectService(ctx context.Context, name string, withCert bo
 	if rec != nil {
 		gen, generation, send = rec.CredentialGeneration, rec.Generation, slices.Clone(rec.Active.Send)
 	}
-	hash := c.credsHashLocked(s.Credentials)
+	hash := credsHash(s.Credentials, c.creds)
 	sources := c.sourcesLocked()
 	c.mu.Unlock()
 	switch {
@@ -894,7 +894,7 @@ func (c *Controller) SetServicePower(ctx context.Context, name string, req api.S
 	if inFleet {
 		_, inFleet = c.state.Fleet.Services[name]
 	}
-	if err := c.refuseSourcedLocked(req.Credentials); err != nil {
+	if err := c.refuseCredentialsLocked(req.Credentials); err != nil {
 		c.mu.Unlock()
 		return err
 	}

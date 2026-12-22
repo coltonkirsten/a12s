@@ -25,6 +25,8 @@ type Policy struct {
 	Hosts map[string]bool
 	// AllowAll is `allow: ["*"]`: any public host on any port.
 	AllowAll bool
+	// Claude sends tunnels to the Claude API through the gate.
+	Claude bool
 }
 
 func NewPolicy(allow, signIn []string) Policy {
@@ -106,6 +108,7 @@ type Proxy struct {
 	// Internal decides a <name>.a12s target, the host:port to dial, before and independently of Policy. plain is
 	// an absolute-URI (non-TLS) request. Nil: .a12s names are denied.
 	Internal func(ctx context.Context, caller, host string, port int, plain bool) (string, int, string)
+	Claude   *ClaudeGate
 }
 
 // IsInternal reports whether host is in the .a12s name space, which only
@@ -174,6 +177,12 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	policy, _ := p.Policy(computer)
 	reason := policy.Check(host, port)
+	if reason == "" && policy.Claude && normalizeHost(host) == claudeHost && port == 443 {
+		if conn, ok := p.accept(w); ok {
+			p.Claude.Take(r.Context(), conn, computer)
+		}
+		return
+	}
 	var addrs []netip.Addr
 	if reason == "" {
 		addrs, reason = p.resolve(r.Context(), host)
@@ -346,23 +355,49 @@ func (p *Proxy) dialAny(ctx context.Context, addrs []netip.Addr, port int) (net.
 	return nil, fmt.Errorf("connect failed: %w", errors.Join(errs...))
 }
 
-func (p *Proxy) tunnel(w http.ResponseWriter, upstream net.Conn) {
+// dialHost connects to host on 443 at an address it resolved and checked itself.
+func (p *Proxy) dialHost(ctx context.Context, host string) (net.Conn, error) {
+	addrs, reason := p.resolve(ctx, host)
+	if reason != "" {
+		return nil, errors.New(reason)
+	}
+	return p.dialAny(ctx, addrs, 443)
+}
+
+// accept answers a CONNECT and takes its connection over.
+func (p *Proxy) accept(w http.ResponseWriter) (net.Conn, bool) {
 	conn, brw, err := http.NewResponseController(w).Hijack()
 	if err != nil {
-		upstream.Close()
 		http.Error(w, "a12s egress: cannot tunnel", http.StatusInternalServerError)
+		return nil, false
+	}
+	_ = conn.SetDeadline(time.Time{})
+	if _, err := conn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n")); err != nil {
+		conn.Close()
+		return nil, false
+	}
+	return &bufferedConn{conn, brw.Reader}, true
+}
+
+// bufferedConn reads first what the client sent right after its CONNECT.
+type bufferedConn struct {
+	net.Conn
+	r io.Reader
+}
+
+func (c *bufferedConn) Read(b []byte) (int, error) { return c.r.Read(b) }
+func (c *bufferedConn) CloseWrite() error          { closeWrite(c.Conn); return nil }
+
+func (p *Proxy) tunnel(w http.ResponseWriter, upstream net.Conn) {
+	defer upstream.Close()
+	conn, ok := p.accept(w)
+	if !ok {
 		return
 	}
 	defer conn.Close()
-	defer upstream.Close()
-	_ = conn.SetDeadline(time.Time{})
-	if _, err := conn.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n")); err != nil {
-		return
-	}
 	done := make(chan struct{}, 2)
 	go func() {
-		// Bytes the client sent after CONNECT may already be buffered.
-		_, _ = io.Copy(upstream, brw.Reader)
+		_, _ = io.Copy(upstream, conn)
 		closeWrite(upstream)
 		done <- struct{}{}
 	}()

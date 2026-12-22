@@ -192,16 +192,6 @@ function promptTurn(m: Prompt): void {
     const turn = running;
     return void setTimeout(() => running === turn && finishTurn(), Number(slow[1]));
   }
-  if (mode === 'refresh') {
-    // Like a real token refresh: write a temp file and rename it over the credentials symlink.
-    const file = `${process.env.CLAUDE_CONFIG_DIR}/.credentials.json`;
-    writeFileSync(`${file}.tmp`, '{"claudeAiOauth":{"accessToken":"refreshed"}}');
-    renameSync(`${file}.tmp`, file);
-    if (process.env.FAKE_HOLD_MS) {
-      // Keep the turn open so a test can see the reclaim happen mid-turn.
-      return void setTimeout(() => finishTurn(), Number(process.env.FAKE_HOLD_MS));
-    }
-  }
   const start = (parent: string | null, block: Record<string, unknown>) => out({ type: 'stream_event', parent_tool_use_id: parent, event: { type: 'content_block_start', index: 0, content_block: block } });
   start(null, { type: 'thinking', thinking: '' });
   for (const t of ['po', 'ng']) text(t);
