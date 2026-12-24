@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { Detached, LinuxProcesses, MARK, MARK_VAR, tailOf, type DetachedTask } from '../detached.js';
@@ -45,4 +45,23 @@ test('stop kills the whole detached tree', { skip: !LinuxProcesses.available() &
   assert.ok(task && detached.stop(task.id, 1000));
   await until(() => detached.scan(null).ended.length === 1 || detached.size === 0, 5000);
   assert.equal(detached.size, 0);
+});
+
+test('as root the agent user is the mark, except for a shell opened from outside', () => {
+  const root = join(testConfig().agentHome, 'proc');
+  const proc = (pid: number, ppid: number, uid: number) => {
+    mkdirSync(`${root}/${pid}`, { recursive: true });
+    writeFileSync(`${root}/${pid}/stat`, `${pid} (a b) S ${ppid} ${'0 '.repeat(17)}77 0`);
+    writeFileSync(`${root}/${pid}/status`, `Name:\tx\nUid:\t${uid}\t${uid}\t${uid}\t${uid}\n`);
+    writeFileSync(`${root}/${pid}/cmdline`, 'x');
+  };
+  proc(1, 0, 0); // init
+  proc(6, 1, 0); // computerd
+  proc(20, 6, 1000); // the harness
+  proc(21, 20, 1000);
+  proc(30, 1, 1000); // left the harness's tree
+  proc(40, 0, 1000); // a12s shell, and what runs in it
+  proc(41, 40, 1000);
+  const marked = new LinuxProcesses(root, 'x', true).list().filter((p) => p.marked).map((p) => p.pid);
+  assert.deepEqual(marked.sort(), [20, 21, 30]);
 });

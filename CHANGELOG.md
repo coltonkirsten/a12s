@@ -4,6 +4,11 @@ Breaking changes are allowed before 1.0 when they make a12s simpler; each one is
 
 ## Unreleased
 
+- Fixed: detached processes (`nohup … &`, `setsid`) are found where computerd runs as root, as in every Docker agent
+  computer. There it lacks the capability to read another user's environment, so it never saw its own mark: such work
+  was not listed, not limited, not reported at its end, and the `oom_score_adj` of v0.14.3 was not set. As root it now
+  goes by the agent user.
+
 ## v0.14.3 (2026-12-23)
 
 A patch release for agents that lead sub-agents: they hear when background work is cut off, and running out of memory
