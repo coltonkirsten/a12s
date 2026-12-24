@@ -4,6 +4,12 @@ Breaking changes are allowed before 1.0 when they make a12s simpler; each one is
 
 ## Unreleased
 
+## v0.14.4 (2026-12-23)
+
+A patch release: detached processes are background work on Docker agent computers too. Upgrading: install the new release
+and `a12s up`; agent computers on `slim` move to `slim:0.14.4` at their next idle boundary. Rebuild custom images FROM
+`ghcr.io/coltonkirsten/a12s/slim:0.14.4`: the fix is in computerd.
+
 - Fixed: detached processes (`nohup … &`, `setsid`) are found where computerd runs as root, as in every Docker agent
   computer. There it lacks the capability to read another user's environment, so it never saw its own mark: such work
   was not listed, not limited, not reported at its end, and the `oom_score_adj` of v0.14.3 was not set. As root it now
