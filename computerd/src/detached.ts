@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, writeFileSync } from 'node:fs';
+import { AGENT_UID } from './config.js';
 
 /**
  * Every harness process carries this variable, and so does everything it starts: a process that left the harness's
@@ -31,6 +32,7 @@ export class LinuxProcesses implements ProcessTable {
   constructor(
     private readonly root = '/proc',
     private readonly mark = `${MARK_VAR}=${MARK}`,
+    private readonly asRoot = process.getuid?.() === 0,
   ) {}
 
   static available(): boolean {
@@ -59,7 +61,17 @@ export class LinuxProcesses implements ProcessTable {
         // gone between readdir and read
       }
     }
-    return out;
+    return this.asRoot ? this.withoutShells(out) : out;
+  }
+
+  /** The agent user's processes that came in through `docker exec` (`a12s shell`): their top parent is outside, pid 0. */
+  private withoutShells(procs: Proc[]): Proc[] {
+    const byPid = new Map(procs.map((p) => [p.pid, p]));
+    const outside = (p: Proc): boolean => {
+      const parent = byPid.get(p.ppid);
+      return p.pid !== 1 && (parent ? outside(parent) : p.ppid === 0);
+    };
+    return procs.map((p) => (p.marked && outside(p) ? { ...p, marked: false } : p));
   }
 
   kill(pid: number, signal: NodeJS.Signals): void {
@@ -78,8 +90,13 @@ export class LinuxProcesses implements ProcessTable {
     }
   }
 
+  /**
+   * computerd as root drops the capability to read another user's environment, but then the agent user is the
+   * harness's alone, so the user is the mark.
+   */
   private marked(dir: string): boolean {
     try {
+      if (this.asRoot) return /^Uid:\s+(\d+)/m.exec(readFileSync(`${dir}/status`, 'utf8'))?.[1] === String(AGENT_UID);
       return readFileSync(`${dir}/environ`, 'utf8').split('\0').includes(this.mark);
     } catch {
       return false;

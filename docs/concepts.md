@@ -92,8 +92,8 @@ automatically. The conversation survives, so "continue" works.
 The harness runs as one long-lived process per session, across Turns. Work the agent starts in the background keeps
 running after the Turn that started it ends: a Claude Code sub-agent or Bash command run with `run_in_background`, or
 a Codex sub-agent or command still running when its Turn ends (a background terminal), and any process the agent
-detached from the harness (`nohup … &`, `setsid`, a daemon that forks): computerd marks every harness process through
-its environment, so a marked process that has left the harness's process tree is the session's work too, kind
+detached from the harness (`nohup … &`, `setsid`, a daemon that forks): computerd knows every harness process by a mark in
+its environment (as root, by its user), so a marked process that has left the harness's process tree is the session's work too, kind
 `process`, one task per detached process and everything it starts. Each one is journaled as `task.started`
 and `task.finished`, and status shows them as `background: {tasks: N, items}` while any run: each item has the
 task's `id`, `kind`, `description`, `startedAt` and `deadline`, and `toolUseId` when its `task.started` had one, so a
