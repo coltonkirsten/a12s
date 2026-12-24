@@ -560,6 +560,10 @@ class FakeProcesses implements ProcessTable {
     this.signals.push([pid, signal]);
     this.exit(pid);
   }
+  readonly killedFirst: number[] = [];
+  killFirst(pid: number): void {
+    this.killedFirst.push(pid);
+  }
   detach(pid: number, command: string, output: string | null = null): void {
     this.procs.push({ pid, ppid: 1, start: String(pid), marked: true, command, output });
   }
@@ -621,6 +625,43 @@ test('status: a background sub-agent item carries the tool call that launched it
   assert.deepEqual(items.map((i) => [i.id, i.toolUseId]), [['task_1', 'toolu_1'], ['process-4242', undefined]]);
   assert.ok(!('toolUseId' in items[1]!));
   await computer.shutdown(100);
+});
+
+test('out of memory: what the harness started goes before the harness, each process told once', async () => {
+  const procs = new FakeProcesses();
+  procs.procs.push({ pid: 200, ppid: 100, start: '2', marked: true, command: 'python sim.py', output: null });
+  const { computer } = setup(testConfig(), undefined, procs);
+  await computer.start();
+  await until(() => procs.killedFirst.length > 0);
+  await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(procs.killedFirst, [200]);
+  await computer.shutdown(100);
+});
+
+test('background: work cut off by the agent computer going down ends as lost; work the agent computer was told to stop does not', async () => {
+  const cfg = testConfig();
+  const first = setup(cfg);
+  await first.computer.start();
+  const t = await first.computer.submitTurn({ requestId: 'r1', session: 'new', prompt: 'x' });
+  first.adapter.task('stopped', true);
+  first.computer.stopAll();
+  await until(() => first.finished(t.turnId) === 'interrupted');
+  first.adapter.task('shut-down', true);
+  await until(() => background(first.computer).tasks === 1);
+  await first.computer.shutdown(100);
+  const ends = (j: Journal) => taskEnds(j).map((d) => [d.id, d.status, d.lost]);
+  assert.deepEqual(ends(first.journal), [['stopped', 'killed', undefined], ['shut-down', 'killed', true]]);
+  first.journal.close();
+
+  // Killed outright: nothing could be journaled until the next start.
+  const second = setup(cfg);
+  await second.computer.start();
+  second.adapter.task('killed-outright', true);
+  await until(() => background(second.computer).tasks === 1);
+  const third = setup(cfg);
+  await third.computer.start();
+  assert.deepEqual(ends(third.journal).slice(2), [['killed-outright', 'killed', true]]);
+  await third.computer.shutdown(100);
 });
 
 test('detached: the time limit kills the process tree and the inbox, not a turn, reports it', async () => {

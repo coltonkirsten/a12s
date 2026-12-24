@@ -27,11 +27,19 @@ export type TaskStatus = 'completed' | 'failed' | 'stopped' | 'killed';
 /** Background work (a sub-agent, a shell) the harness keeps running after the turn that started it. */
 export type TaskEvent =
   | { type: 'task.started'; data: TaskData }
-  | { type: 'task.finished'; data: TaskData & { status: TaskStatus; summary?: string; result?: string } };
+  | { type: 'task.finished'; data: TaskData & { status: TaskStatus; summary?: string; result?: string; lost?: true; usage?: TaskUsage } };
+
+/** What a sub-agent used, as Claude reports it. */
+export interface TaskUsage {
+  tokens: number;
+  toolUses: number;
+  durationMs: number;
+}
 
 /**
  * `toolUseId`: the tool call that started the task, when the harness reports it (Claude does, Codex does not).
- * On task.finished, Claude's `summary` and, for a sub-agent, `result`: its last text.
+ * On task.finished, Claude's `summary` and, for a sub-agent, `result`: its last text, and `usage`. `lost`: the harness
+ * or the agent computer went down while the task ran, and nobody asked for that.
  */
 export type TaskData = { id: string; kind: string; description: string; toolUseId?: string };
 

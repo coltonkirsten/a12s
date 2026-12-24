@@ -4,6 +4,15 @@ Breaking changes are allowed before 1.0 when they make a12s simpler; each one is
 
 ## Unreleased
 
+- Added: an agent hears when its background work is cut off. When the harness crashes or the agent computer goes down
+  (a restart, sleep, a lost machine) while sub-agents, shells or detached processes run, each ends with
+  `task.finished` `{status: "killed", lost: true}`, also when the agent computer died before it could journal that,
+  and the agent gets an inbox Message via `a12s` naming the task, so it can resume it. Until now it learned of it only
+  with its next prompt. Work ended by `a12s stop` or by the agent itself sends nothing.
+- Added: when memory runs out, the kernel kills something the agent started, not the harness. computerd raises the
+  `oom_score_adj` of every process under the harness; losing the harness used to end the Turn and all background work.
+- Added: `task.finished` of a Claude Code sub-agent carries `usage {tokens, toolUses, durationMs}`.
+
 ## v0.14.2 (2026-12-11)
 
 A patch release, Controller-only: scoped tokens for drive cleanup, and an agent computer that restarts its harness

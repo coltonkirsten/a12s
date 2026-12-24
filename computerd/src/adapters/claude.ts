@@ -16,6 +16,7 @@ import {
   type TaskData,
   type TaskEvent,
   type TaskStatus,
+  type TaskUsage,
   type ToolEvent,
   type TurnInput,
 } from './adapter.js';
@@ -256,7 +257,7 @@ export class ClaudeAdapter implements Adapter {
     for (const t of live.timers) clearTimeout(t);
     if (live.levelTimer) clearTimeout(live.levelTimer);
     if (this.live === live) this.live = null;
-    for (const [id, task] of live.tasks) this.finished(live, id, task, 'killed');
+    for (const [id, task] of live.tasks) this.finished(live, id, task, 'killed', live.ending ? {} : { lost: true });
     live.tasks.clear();
     for (const turn of [live.current, live.pending]) {
       if (!turn?.announced) continue;
@@ -411,6 +412,7 @@ export class ClaudeAdapter implements Adapter {
       ambient?: boolean;
       skip_transcript?: boolean;
       status?: TaskStatus;
+      usage?: { total_tokens: number; tool_uses: number; duration_ms: number };
       patch?: { is_backgrounded?: boolean; status?: string };
     };
     const id = t.task_id;
@@ -440,15 +442,19 @@ export class ClaudeAdapter implements Adapter {
         const task = live.tasks.get(id);
         if (!task) return;
         live.tasks.delete(id);
-        this.finished(live, id, task, t.status ?? 'completed', t.summary);
+        const u = t.usage;
+        this.finished(live, id, task, t.status ?? 'completed', {
+          ...(t.summary ? { summary: t.summary } : {}),
+          ...(u ? { usage: { tokens: u.total_tokens, toolUses: u.tool_uses, durationMs: u.duration_ms } } : {}),
+        });
       }
     }
   }
 
-  private finished(live: Live, id: string, task: Task, status: TaskStatus, summary?: string): void {
+  private finished(live: Live, id: string, task: Task, status: TaskStatus, more: { summary?: string; usage?: TaskUsage; lost?: true } = {}): void {
     const said = task.toolUseId ? live.subagentText.get(task.toolUseId) : undefined;
     if (task.toolUseId) live.subagentText.delete(task.toolUseId);
-    const extra = { ...(summary ? { summary } : {}), ...(said ? { result: truncate(said) as string } : {}) };
+    const extra = { ...more, ...(said ? { result: truncate(said) as string } : {}) };
     this.emit(live, { type: 'task.finished', data: { id, ...task, status, ...extra } });
   }
 

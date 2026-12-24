@@ -1265,7 +1265,13 @@ export const taskData: T.TaskData = {
   "status": "completed",
   "summary": "summary",
   "result": "result",
-  "timeLimit": 1
+  "timeLimit": 1,
+  "lost": true,
+  "usage": {
+    "tokens": 1,
+    "toolUses": 1,
+    "durationMs": 1
+  }
 };
 
 export const taskDataMinimal: T.TaskData = {

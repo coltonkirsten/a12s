@@ -459,7 +459,7 @@ func (c *Controller) readEvents(name string, s *computerd.Stream) {
 			c.kick(name)
 		case api.EventTaskStarted, api.EventTaskFinished:
 			if ev.Type == api.EventTaskFinished {
-				c.reportTimeLimit(name, ev)
+				c.reportCutOff(name, ev)
 			}
 			if st, err := c.statusNow(name); err == nil {
 				c.observeStatus(name, st)

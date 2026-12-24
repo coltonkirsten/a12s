@@ -142,5 +142,7 @@ export class StubAdapter implements Adapter {
     await this.restartGate;
   }
 
-  async close(): Promise<void> {}
+  async close(): Promise<void> {
+    this.endSession();
+  }
 }
