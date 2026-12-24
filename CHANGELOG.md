@@ -4,6 +4,13 @@ Breaking changes are allowed before 1.0 when they make a12s simpler; each one is
 
 ## Unreleased
 
+## v0.14.3 (2026-12-23)
+
+A patch release for agents that lead sub-agents: they hear when background work is cut off, and running out of memory
+no longer takes the harness first. Upgrading: install the new release and `a12s up`; agent computers on `slim` move to
+`slim:0.14.3` at their next idle boundary (background work holds that off). Rebuild custom images FROM
+`ghcr.io/coltonkirsten/a12s/slim:0.14.3` to get it: the changes are mostly in computerd.
+
 - Added: an agent hears when its background work is cut off. When the harness crashes or the agent computer goes down
   (a restart, sleep, a lost machine) while sub-agents, shells or detached processes run, each ends with
   `task.finished` `{status: "killed", lost: true}`, also when the agent computer died before it could journal that,
