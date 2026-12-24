@@ -316,6 +316,7 @@ test('claude: a crash mid-turn fails the turn and kills its tasks; the next turn
   const evs = await collect(run.events);
   assert.deepEqual(types(evs), ['turn.dispatched', 'task.finished', 'diagnostic', 'turn.finished']);
   assert.equal((evs[1] as TaskEvent).data.id, 'task_1');
+  assert.equal((evs[1] as { data: { lost?: true } }).data.lost, true);
   assert.equal(finished(evs).status, 'failed');
   transcript(bg.sessionId);
   const next = await adapter.startTurn({ ...input, sessionId: bg.sessionId });

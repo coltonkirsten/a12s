@@ -36,7 +36,7 @@ func TestTimeLimitStopTellsTheAgent(t *testing.T) {
 	}
 	before := len(evs.Messages)
 	data, _ := json.Marshal(api.TaskData{ID: "task", Kind: "local_bash", Description: "until [ -f /tmp/never ]", Status: api.TaskStopped, TimeLimit: 7200})
-	h.c.reportTimeLimit("builder", api.Event{Seq: seq, Type: api.EventTaskFinished, Data: data})
+	h.c.reportCutOff("builder", api.Event{Seq: seq, Type: api.EventTaskFinished, Data: data})
 	evs, err = h.c.inbox.List(ctx, "builder", inbox.ListOptions{State: "all"})
 	if err != nil {
 		t.Fatal(err)
@@ -51,5 +51,27 @@ func TestTimeLimitStopTellsTheAgent(t *testing.T) {
 	builder.task(false)
 	if evs, _ = h.c.inbox.List(ctx, "builder", inbox.ListOptions{State: "all"}); len(evs.Messages) != before {
 		t.Fatalf("an ordinary task end enqueued a message")
+	}
+}
+
+func TestLostTaskTellsTheAgent(t *testing.T) {
+	h := newHarness(t)
+	h.up(labFleet(t, nil), false)
+	builder := h.cds.get("builder")
+	waitFor(t, builder.subscribed)
+	data, _ := json.Marshal(api.TaskData{ID: "a1", Kind: "local_agent", Description: "build the parser", Status: api.TaskKilled, Lost: true})
+	for range 2 {
+		h.c.reportCutOff("builder", api.Event{Seq: 7, Type: api.EventTaskFinished, Data: data})
+	}
+	msgs, err := h.c.inbox.List(context.Background(), "builder", inbox.ListOptions{State: "all"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs.Messages) != 1 {
+		t.Fatalf("messages %+v", msgs.Messages)
+	}
+	m := h.message("builder", msgs.Messages[0].ID)
+	if m.Body == nil || !strings.Contains(*m.Body, `"build the parser" (local_agent, id a1) was cut off`) {
+		t.Fatalf("message %+v body %v", m, m.Body)
 	}
 }

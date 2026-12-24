@@ -267,6 +267,24 @@ export class Journal {
     };
   }
 
+  /** Background tasks of the last run of computerd with no end: the agent computer went down while they ran. */
+  unfinishedTasks(): { session: string | null; data: Record<string, unknown> & { id: string } }[] {
+    const rows = this.db
+      .prepare(
+        `SELECT type, session, data FROM events WHERE type IN ('task.started', 'task.finished') AND seq >
+           COALESCE((SELECT MAX(seq) FROM events WHERE type = 'lifecycle' AND json_extract(data, '$.phase') = 'starting'), 0) ORDER BY seq`,
+      )
+      .all() as { type: string; session: string | null; data: string }[];
+    // Counted, not paired by order: a short task's end can be journaled before its start, and a resumed one starts again.
+    const tasks = new Map<string, { open: number; session: string | null; data: Record<string, unknown> & { id: string } }>();
+    for (const r of rows) {
+      const data = JSON.parse(r.data) as Record<string, unknown> & { id: string };
+      const t = tasks.get(data.id) ?? { open: 0, session: r.session, data };
+      tasks.set(data.id, r.type === 'task.started' ? { open: t.open + 1, session: r.session, data } : { ...t, open: t.open - 1 });
+    }
+    return [...tasks.values()].filter((t) => t.open > 0).map(({ session, data }) => ({ session, data }));
+  }
+
   /** The level of the newest disk.usage event: the crossing the agent was last told about. */
   lastDiskLevel(): 'high' | 'normal' {
     const row = this.db.prepare("SELECT data FROM events WHERE type = 'disk.usage' ORDER BY seq DESC LIMIT 1").get() as { data: string } | undefined;

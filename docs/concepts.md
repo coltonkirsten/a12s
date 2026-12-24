@@ -124,6 +124,13 @@ client that connects while a sub-agent runs can attribute the sub-agent's tool c
   it again. A task still running 30 seconds after its stop (a harness that couldn't stop it alone) ends with the
   whole session, as with `a12s stop`, once no Turn runs, so a forgotten loop can't keep the agent computer awake or a
   config change staged.
+- **Work that is cut off is reported.** When the harness crashes or the agent computer goes down while background work
+  runs, each task ends with `task.finished` `{status: "killed", lost: true}` (journaled at the next start when there was
+  no time before), and the agent gets a Message in its inbox, from `a12s` (via `a12s`), so it can go on with it: a
+  Claude Code sub-agent continues from its transcript when the agent sends it a message. Work ended on purpose, by
+  `a12s stop`, `--fresh` or `restart_harness`, is not reported.
+- **Memory is shared, and the harness goes last.** Everything an agent starts runs inside `resources.memory`. When that
+  runs out, the kernel kills one of the processes the harness started, not the harness.
 - **Background work keeps the agent computer awake.** `sleepAfterIdle` counts only time with no Turn and no
   background work, and a config change that restarts the agent computer waits for the same idle.
 - **What ends the session, and its background work with it:** `a12s stop` (and the SDKs' `stop()`), sleep (manual
@@ -204,7 +211,7 @@ Every event has the envelope `{v:1, agentComputer, session, turn, seq, ts, type,
 | `permission` | `{decision, kind, tool}`: a permission decision, for audit |
 | `session.changed`, `resume.failed`, `lifecycle`, `harness.restarted` | Session and lifecycle changes |
 | `inbox.discarded` | A Message that ended without delivery (cleared, withdrawn, expired, replaced), body included |
-| `task.started`, `task.finished` | `{id, kind, description, toolUseId?, status?, summary?, result?, timeLimit?}`: [background work](#background-work) started or ended. `kind` is the harness's own (`local_agent`, `local_bash`; Codex `agent`, `shell`), or `process` for a detached process (`id` `process-<pid>`, `description` its command line, `result` on its end the last 2000 characters of its output file); `status` is `completed`, `failed`, `stopped`, or `killed` when the session ended while it ran. Inside the Turn they happen in, or with no `turn` between Turns. Claude Code only: `toolUseId` is the `id` of the tool call that started the task (on both events); `task.finished` has the CLI's `summary` when it gave one and, for a sub-agent, `result`: its last text, cut at 2000 characters. `timeLimit` (seconds) is on a `task.finished` when a12s stopped the task at its [time limit](#background-work) |
+| `task.started`, `task.finished` | `{id, kind, description, toolUseId?, status?, summary?, result?, timeLimit?}`: [background work](#background-work) started or ended. `kind` is the harness's own (`local_agent`, `local_bash`; Codex `agent`, `shell`), or `process` for a detached process (`id` `process-<pid>`, `description` its command line, `result` on its end the last 2000 characters of its output file); `status` is `completed`, `failed`, `stopped`, or `killed` when the session ended while it ran. Inside the Turn they happen in, or with no `turn` between Turns. Claude Code only: `toolUseId` is the `id` of the tool call that started the task (on both events); `task.finished` has the CLI's `summary` when it gave one and, for a sub-agent, `result`: its last text, cut at 2000 characters. `timeLimit` (seconds) is on a `task.finished` when a12s stopped the task at its [time limit](#background-work). `lost: true` is on one the harness or the agent computer went down under. `usage` `{tokens, toolUses, durationMs}` is on a Claude Code sub-agent's when the CLI reports it |
 
 The fleet-wide stream (`GET /v1/events`) adds the events the Controller makes: `fleet.changed`
 `{version, by, names}` when a write changes the Fleet, `agent_computer.phase` `{phase, error?, waiting?}` when an agent

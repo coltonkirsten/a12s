@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readlinkSync, readSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, writeFileSync } from 'node:fs';
 
 /**
  * Every harness process carries this variable, and so does everything it starts: a process that left the harness's
@@ -22,6 +22,8 @@ export interface Proc {
 export interface ProcessTable {
   list(): Proc[];
   kill(pid: number, signal: NodeJS.Signals): void;
+  /** Makes the kernel prefer this process, and what it starts from now on, when memory runs out. */
+  killFirst(pid: number): void;
 }
 
 /** The process table as /proc shows it. */
@@ -63,6 +65,14 @@ export class LinuxProcesses implements ProcessTable {
   kill(pid: number, signal: NodeJS.Signals): void {
     try {
       process.kill(pid, signal);
+    } catch {
+      // already gone
+    }
+  }
+
+  killFirst(pid: number): void {
+    try {
+      writeFileSync(`${this.root}/${pid}/oom_score_adj`, '500');
     } catch {
       // already gone
     }
@@ -123,6 +133,7 @@ const key = (p: Proc) => `${p.pid}:${p.start}`;
  */
 export class Detached {
   private readonly tasks = new Map<string, DetachedTask>();
+  private killedFirst = new Set<string>();
 
   constructor(
     readonly table: ProcessTable,
@@ -137,9 +148,24 @@ export class Detached {
     return this.tasks.has(id);
   }
 
+  /**
+   * The harness is often the largest process, and losing it ends every task: what it started goes before it. Only
+   * raising a score needs no privilege, so the harness can't be protected instead.
+   */
+  private spareHarness(procs: Proc[]): void {
+    const seen = new Set<string>();
+    for (const p of procs) {
+      if (!p.marked || p.ppid === this.self) continue;
+      seen.add(key(p));
+      if (!this.killedFirst.has(key(p))) this.table.killFirst(p.pid);
+    }
+    this.killedFirst = seen;
+  }
+
   /** Rescans the table: tasks that appeared, and tasks whose every process is gone. */
   scan(turn: string | null): { started: DetachedTask[]; ended: DetachedTask[] } {
     const procs = this.table.list();
+    this.spareHarness(procs);
     const byKey = new Map(procs.map((p) => [key(p), p]));
     const byPid = new Map(procs.map((p) => [p.pid, p]));
     const children = new Map<number, Proc[]>();
