@@ -115,7 +115,7 @@ The end-to-end scripts (`hack/`) are not in CI: they make real model calls with 
 Push a tag; `.github/workflows/release.yml` does the rest on GitHub's runners:
 
 ```sh
-git tag -a v0.14.3 -m v0.14.3 origin/main && git push origin v0.14.3
+git tag -a v0.14.4 -m v0.14.4 origin/main && git push origin v0.14.4
 ```
 
 It pushes the images (linux/amd64 and linux/arm64), publishes the default harness bundles if missing, runs
@@ -145,7 +145,7 @@ For emergencies only (Actions unavailable); the release workflow above is the wa
 machine with Docker, on an up-to-date main whose CI passed:
 
 ```sh
-make release VERSION=0.14.3
+make release VERSION=0.14.4
 ```
 
 `scripts/release.sh` builds from a clean checkout of `origin/main`. It pushes the slim and controller images to
