@@ -19,8 +19,8 @@ import (
 	"github.com/coltonkirsten/a12s/internal/fleet"
 )
 
-// credsFile holds credential values in the state volume, mode 0600: anyone who can read it can already exec into
-// an agent computer and read /run/a12s/secrets, and without it every restart would break the Fleet's apps.
+// credsFile holds credential values in the state volume, mode 0600: anyone who can read it has Docker access, which
+// reaches the Controller anyway, and without it every restart would break the Fleet's apps.
 const credsFile = "credentials.json"
 
 // credsTimesFile holds when each value last changed, apart from the values so an older Controller still reads them.
@@ -42,8 +42,36 @@ func (c *Controller) loadCreds() error {
 	if err := json.Unmarshal(data, &m); err != nil {
 		return fmt.Errorf("load credentials %s: %w", p, err)
 	}
+	for name, value := range m {
+		if err := checkCredential(name, value); err != nil {
+			c.logf("credential %s: the stored value is dropped: %v", name, err)
+			delete(m, name)
+		}
+	}
 	c.creds = m
 	return nil
+}
+
+// checkCredential refuses a value that whoever uses the credential could not.
+func checkCredential(name string, value []byte) error {
+	if name != claudeLogin {
+		return nil
+	}
+	if err := checkClaudeLogin(value); err != nil {
+		return errorf(http.StatusBadRequest, api.ErrInvalid, "%v", err)
+	}
+	return nil
+}
+
+// agentCredsLocked is what agent computers get: every value but the Claude login, which stays with the gate and has a
+// stand-in in its place. The stand-in differs only by the kind of login, so replacing a login with another of its
+// kind changes nothing in an agent computer.
+func (c *Controller) agentCredsLocked() api.Credentials {
+	out := maps.Clone(c.creds)
+	if v := out[claudeLogin]; len(v) > 0 {
+		out[claudeLogin] = standIn(v)
+	}
+	return out
 }
 
 // setCredsLocked merges values into the store and persists it; nil values delete.
@@ -159,6 +187,10 @@ func (c *Controller) handlePutCredential(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, api.ErrInvalid, "value is required")
 		return
 	}
+	if err := checkCredential(name, []byte(req.Value)); err != nil {
+		fail(w, err)
+		return
+	}
 	c.mu.Lock()
 	if src, ok := c.sourcedLocked(name); ok {
 		c.mu.Unlock()
@@ -175,7 +207,7 @@ func (c *Controller) handlePutCredential(w http.ResponseWriter, r *http.Request)
 	}
 	c.logf("credential %s set by %s", name, callerOf(r).principal)
 	if len(users) > 0 {
-		// The users pick up the new value: running ones get it injected, ones that waited for it start.
+		// The users pick up the new value: running ones have it injected (the Claude login needs no injection), ones that waited for it start.
 		_, err, ok := detached(c, r, func(ctx context.Context) (api.PutFleetResponse, error) {
 			// The Controller's own follow-up, not the caller's write: a prefix token's credential may be used outside it.
 			return c.applySpec(ctx, func(s *fleet.Spec) (*fleet.Spec, error) { return s, nil }, writeOpts{only: users, by: caller{principal: api.PrincipalLocal}})

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A stand-in for `codex app-server`: newline-delimited JSON-RPC on stdio. Mode comes from FAKE_MODE.
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
 const mode = process.env.FAKE_MODE ?? 'normal';
@@ -17,6 +17,16 @@ const children = new Map<string, () => void>();
 function runTurn(threadId: string, turnId: string, prompt: string): void {
   notify('turn/started', { threadId, turn: { id: turnId, status: 'inProgress', items: [] } });
   if (mode === 'hang' || mode === 'ignore-interrupt') return;
+  if (mode === 'refresh') {
+    // Like a real token refresh: write a temp file and rename it over the credentials symlink, mid-turn.
+    const file = `${process.env.CODEX_HOME}/auth.json`;
+    writeFileSync(`${file}.tmp`, '{"tokens":"refreshed"}');
+    renameSync(`${file}.tmp`, file);
+    return void setTimeout(() => {
+      notify('turn/completed', { threadId, turn: { id: turnId, status: 'completed', items: [] } });
+      current = null;
+    }, Number(process.env.FAKE_HOLD_MS));
+  }
   if (prompt === 'bg') {
     // A command still running when the turn ends stays a background terminal; its completion names the old turn.
     const processId = `proc_${turnId}`;

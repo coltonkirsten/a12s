@@ -98,6 +98,9 @@ func (c *Controller) applySpec(ctx context.Context, mutate func(cur *fleet.Spec)
 		if src, ok := f.Credentials[name]; ok {
 			return api.PutFleetResponse{}, sourcedError(name, src)
 		}
+		if err := checkCredential(name, o.creds[name]); err != nil {
+			return api.PutFleetResponse{}, err
+		}
 	}
 	c.mu.Lock()
 	creds := maps.Clone(c.creds)
@@ -523,6 +526,7 @@ func (c *Controller) activeLocked(name string) Active {
 		Send:        slices.Clone(comp.Grants.Send),
 		Uses:        c.endpointsLocked(comp.Uses),
 		Seccomp:     comp.Security.Seccomp.Digest(),
+		Claude:      slices.Contains(comp.Credentials, claudeLogin),
 	}
 }
 
@@ -533,8 +537,9 @@ func (c *Controller) ensurePower(ctx context.Context, name string, running bool)
 	desired, phase := rec.DesiredPower, r.phase
 	// After a Controller restart nothing is known to be injected: material
 	// that is present and not known to be in the Computer is injected.
-	material := c.credsHashLocked(c.state.Fleet.Computers[name].Credentials)
-	rotate := material != "" && r.credsHash != material
+	material := credsHash(c.state.Fleet.Computers[name].Credentials, c.agentCredsLocked())
+	// A staged generation gets it all when it starts, at the same idle boundary.
+	rotate := material != "" && r.credsHash != material && !rec.pending()
 	missing := missingCredentials(c.state.Fleet.Computers[name].Credentials, c.creds)
 	c.mu.Unlock()
 	switch {
@@ -562,7 +567,7 @@ func (c *Controller) ensurePower(ctx context.Context, name string, running bool)
 			return c.fail(name, err, true)
 		}
 		c.mu.Lock()
-		r.credsHash = c.credsHashLocked(c.state.Fleet.Computers[name].Credentials)
+		r.credsHash = credsHash(c.state.Fleet.Computers[name].Credentials, c.agentCredsLocked())
 		c.mu.Unlock()
 		c.logf("%s: credentials re-injected", name)
 	}
@@ -722,7 +727,7 @@ func (c *Controller) setPowerLocked(ctx context.Context, name string, req api.Po
 	if inFleet {
 		_, inFleet = c.state.Fleet.Computers[name]
 	}
-	if err := c.refuseSourcedLocked(req.Credentials); err != nil {
+	if err := c.refuseCredentialsLocked(req.Credentials); err != nil {
 		c.mu.Unlock()
 		return err
 	}
@@ -887,8 +892,8 @@ func ensurePinned(ctx context.Context, ref, pin string, ensure func(context.Cont
 
 // buildSpec is the Driver spec of a Computer under the applied Fleet and
 // its pins (generation and files bytes unset), and the hash of what makes a
-// generation: image, bundle, resources, environment, egress, attached folders and the files' and seccomp profile's
-// digests.
+// generation: image, bundle, resources, environment, egress, attached folders, the files' and seccomp profile's
+// digests, and whether the Claude login stays at the gate.
 func (c *Controller) buildSpec(name string) (driver.ComputerSpec, string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -936,7 +941,8 @@ func (c *Controller) buildSpec(name string) (driver.ComputerSpec, string, error)
 		Files         string          `json:",omitempty"`
 		Seccomp       string          `json:",omitempty"`
 		Attach        []driver.Attach `json:",omitempty"`
-	}{spec.Image, bundle, spec.CPUMillis, spec.Memory, spec.Env(c.cfg.Fleet), egress, spec.FilesDigest, seccompDigest, spec.Attach})
+		Claude        bool            `json:",omitempty"`
+	}{spec.Image, bundle, spec.CPUMillis, spec.Memory, spec.Env(c.cfg.Fleet), egress, spec.FilesDigest, seccompDigest, spec.Attach, slices.Contains(comp.Credentials, claudeLogin)})
 	if err != nil {
 		return spec, "", err
 	}

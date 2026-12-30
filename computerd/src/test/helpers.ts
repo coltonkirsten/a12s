@@ -36,6 +36,7 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
     agentHome: join(homeRoot, 'agent'),
     stateDir: join(homeRoot, '.a12s'),
     runDir,
+    trustDir: join(runDir, 'trust'),
     secretsDir: join(runDir, 'secrets'),
     tlsDir: join(runDir, 'tls'),
     sockPath: join(runDir, 'sock', 'computerd.sock'),

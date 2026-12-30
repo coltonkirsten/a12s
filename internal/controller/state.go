@@ -72,6 +72,8 @@ type Active struct {
 	Uses []driver.Endpoint `json:"uses,omitempty"`
 	// Seccomp is the digest of the seccomp profile this generation runs with.
 	Seccomp string `json:"seccomp,omitempty"`
+	// Claude sends its traffic to the Claude API through the gate, which holds the login.
+	Claude bool `json:"claude,omitempty"`
 }
 
 func (r *Record) pending() bool { return r.StagedGeneration > r.Generation }

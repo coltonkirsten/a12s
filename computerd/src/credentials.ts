@@ -3,7 +3,7 @@ import { chownSync, closeSync, constants, fchmodSync, fchownSync, fstatSync, ope
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AgentFsOp, AgentFsResult } from './agentfs.js';
-import { AGENT_GID, AGENT_UID, type Config } from './config.js';
+import { AGENT_GID, AGENT_UID, CLAUDE_LOGIN, type Config } from './config.js';
 import { commitSecret, generationIn, readNoFollow, type SecretStamp, stampIn } from './secretcommit.js';
 
 export interface Wiring {
@@ -68,8 +68,7 @@ function readSecrets(cfg: Config): Map<string, string> {
 export function credentialEnv(cfg: Config): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [name, v] of readSecrets(cfg)) {
-    // A `claude setup-token` token (sk-ant-oat…) is long-lived and never refreshed: no credential file at all.
-    if (name === 'anthropic' && !isJsonObject(v)) env[v.startsWith('sk-ant-oat') ? 'CLAUDE_CODE_OAUTH_TOKEN' : 'ANTHROPIC_API_KEY'] = v;
+    if (name === CLAUDE_LOGIN) env[v.startsWith('sk-ant-oat') ? 'CLAUDE_CODE_OAUTH_TOKEN' : 'ANTHROPIC_API_KEY'] = v;
     if (name === 'openai' && !isJsonObject(v)) env.OPENAI_API_KEY = v;
     if (name === 'github') env.GH_TOKEN = env.GITHUB_TOKEN = v;
   }
@@ -124,29 +123,20 @@ function stamp(cfg: Config, name: string): SecretStamp {
   return stampIn(cfg.secretsDir, name);
 }
 
-/** The credential files harnesses rewrite on refresh, as [dir, file name], for watching. */
-export function credentialFiles(cfg: Config): [string, string][] {
-  return [
-    [cfg.claudeConfigDir, '.credentials.json'],
-    [cfg.codexHome, 'auth.json'],
-  ];
+/** Codex's login file, which it rewrites on refresh. */
+export function codexLogin(cfg: Config): { dir: string; file: string } {
+  return { dir: cfg.codexHome, file: 'auth.json' };
 }
 
 /**
- * Wires credentials by name: anthropic/openai JSON → symlinks in the harness config dirs; raw keys and github → env.
+ * Wires credentials by name: openai JSON → a symlink in Codex's config dir; raw keys, github and the Claude stand-in → env.
  * A harness that refreshed a subscription token replaced its symlink with a regular file on the home drive: that
  * content is moved onto the tmpfs secret first, then the symlink is restored. Agent-side steps run as the agent.
  */
 export function wireCredentials(cfg: Config, hooks: { beforeCommit?: () => void } = {}): Wiring {
   const secrets = readSecrets(cfg);
-  const links: [string, string][] = [];
-  const [claude, codex] = credentialFiles(cfg);
-  for (const [name, link] of [
-    ['anthropic', join(...claude!)],
-    ['openai', join(...codex!)],
-  ] as const) {
-    if (secrets.has(name) && isJsonObject(secrets.get(name)!)) links.push([name, link]);
-  }
+  const codex = codexLogin(cfg);
+  const links: [string, string][] = isJsonObject(secrets.get('openai') ?? '') ? [['openai', join(codex.dir, codex.file)]] : [];
   const reclaimed: string[] = [];
   const failures: string[] = [];
   const notes: string[] = [];

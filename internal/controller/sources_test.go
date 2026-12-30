@@ -82,7 +82,7 @@ func (h *harness) credential(name string) api.CredentialInfo {
 	return api.CredentialInfo{}
 }
 
-// A credential the Fleet reads from a source follows the source: its value reaches the agent computers that use it,
+// A credential the Fleet reads from a source follows the source: the agent computers that use it run on its value,
 // a new version replaces it, a failed read keeps it, and a withdrawn one stops them until the source has a value.
 // No value is ever logged, listed or settable by hand.
 func TestCredentialFromSource(t *testing.T) {
@@ -100,11 +100,10 @@ func TestCredentialFromSource(t *testing.T) {
 	if _, err := h.c.PutFleet(context.Background(), api.PutFleetRequest{Fleet: specFor(f), Credentials: others}, writeOpts{}); err != nil {
 		t.Fatal(err)
 	}
-	secretFile := func(name string) string { return string(h.d.file(name, secretsDir+"/anthropic", "1000:1000", "0600")) }
 
 	h.waitPhase("scout", api.PhaseReady)
 	h.waitPhase("tester", api.PhaseReady)
-	if got := secretFile("scout"); got != v1 {
+	if got := h.c.claudeLogin("scout"); got != v1 {
 		t.Fatalf("scout's anthropic = %q", got)
 	}
 	info := h.credential("anthropic")
@@ -124,7 +123,7 @@ func TestCredentialFromSource(t *testing.T) {
 	}
 
 	h.secrets.addVersion(labSecret, v2)
-	h.eventually("scout gets version 2", func() bool { return secretFile("scout") == v2 && secretFile("tester") == v2 })
+	h.eventually("scout gets version 2", func() bool { return h.c.claudeLogin("scout") == v2 && h.c.claudeLogin("tester") == v2 })
 	if v := h.credential("anthropic").SourceVersion; v != labSecret+"/versions/2" {
 		t.Fatalf("sourceVersion = %s", v)
 	}
@@ -154,7 +153,7 @@ func TestCredentialFromSource(t *testing.T) {
 
 	h.secrets.addVersion(labSecret, v3)
 	h.waitPhase("scout", api.PhaseReady)
-	if got := secretFile("scout"); got != v3 {
+	if got := h.c.claudeLogin("scout"); got != v3 {
 		t.Fatalf("scout's anthropic = %q", got)
 	}
 

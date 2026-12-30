@@ -19,6 +19,9 @@ export function prepareDirs(cfg: Config): void {
   ensureRootDir(cfg, cfg.secretsDir, 0o711, 'root');
   ensureRootDir(cfg, cfg.tlsDir, 0o700, 'root');
   ensureRootDir(cfg, `${cfg.runDir}/sock`, 0o755, 'root');
+  // Claude Code gives every command and hook a token to its session's message socket, which a12s does not use. With
+  // both places it would put the socket owned by root, it runs without one and there is no token.
+  if (cfg.isRoot) for (const d of ['/tmp/cc-socks', `/tmp/cc-socks-${AGENT_UID}`]) ensureRootDir(cfg, d, 0o755, 'root');
   // Everything below /home/agent is the agent's: created as the agent, never chowned by root.
   for (const r of agentFs(cfg, [{ op: 'mkdir', path: cfg.claudeConfigDir }, { op: 'mkdir', path: cfg.codexHome }])) {
     if (!r.ok) throw new Error(`cannot create harness config dirs: ${r.error}`);

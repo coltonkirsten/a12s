@@ -1130,7 +1130,7 @@ func specFor(f *fleet.Fleet) *fleet.Spec {
 	return s
 }
 
-var labCreds = api.Credentials{"anthropic": []byte(`{"claudeAiOauth":{}}`), "openai": []byte("sk-test"), "github": []byte("ghp_test")}
+var labCreds = api.Credentials{"anthropic": []byte("sk-ant-oat01-lab-login"), "openai": []byte("sk-test"), "github": []byte("ghp_test")}
 
 // up applies f; with asleep, it then puts every new agent computer to sleep, so Messages wait.
 func (h *harness) up(f *fleet.Fleet, asleep bool) api.PutFleetResponse {

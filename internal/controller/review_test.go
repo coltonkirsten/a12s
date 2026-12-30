@@ -185,7 +185,7 @@ func TestCredentialsAreInjectedAfterRestart(t *testing.T) {
 	h2 := h.restart()
 	h2.waitPhase("builder", api.PhaseReady)
 	h.d.takeCalls()
-	fresh := api.Credentials{"anthropic": []byte(`{"new":1}`), "openai": []byte("sk-new"), "github": []byte("ghp_new")}
+	fresh := api.Credentials{"anthropic": []byte("sk-ant-oat01-new-login"), "openai": []byte("sk-new"), "github": []byte("ghp_new")}
 	if _, err := h2.c.PutFleet(context.Background(), api.PutFleetRequest{Fleet: specFor(labFleet(t, nil)), Credentials: fresh}, writeOpts{}); err != nil {
 		t.Fatal(err)
 	}

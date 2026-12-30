@@ -160,13 +160,13 @@ func (c *Controller) setTransition(name string, on bool) {
 	c.rtLocked(name).transition = on
 }
 
-// credsHashLocked returns "" when some credential material is missing.
-func (c *Controller) credsHashLocked(names []string) string {
+// credsHash returns "" when some credential material is missing.
+func credsHash(names []string, values api.Credentials) string {
 	sorted := append([]string(nil), names...)
 	sort.Strings(sorted)
 	h := sha256.New()
 	for _, n := range sorted {
-		v := c.creds[n]
+		v := values[n]
 		if len(v) == 0 {
 			return ""
 		}
@@ -212,7 +212,7 @@ func (c *Controller) start(ctx context.Context, name string) error {
 		return c.fail(name, err, true)
 	}
 	c.mu.Lock()
-	c.rtLocked(name).credsHash = c.credsHashLocked(comp.Credentials)
+	c.rtLocked(name).credsHash = credsHash(comp.Credentials, c.agentCredsLocked())
 	c.mu.Unlock()
 	st, err := c.waitReady(ctx, name)
 	if err == nil {

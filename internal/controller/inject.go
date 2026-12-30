@@ -43,10 +43,7 @@ func (c *Controller) inject(ctx context.Context, name string, withCert bool) err
 	c.mu.Lock()
 	comp, ok := c.state.Fleet.Computers[name]
 	rec := c.state.Computers[name]
-	material := map[string][]byte{}
-	for _, cred := range comp.Credentials {
-		material[cred] = c.creds[cred]
-	}
+	material := c.agentCredsLocked()
 	sources := c.sourcesLocked()
 	missing := missingCredentials(comp.Credentials, material)
 	var err error

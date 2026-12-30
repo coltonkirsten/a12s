@@ -73,6 +73,9 @@ func (c *Controller) readSource(ctx context.Context, name string, src fleet.Cred
 	if ctx.Err() != nil {
 		return
 	}
+	if err == nil {
+		err = checkCredential(name, secret.Value)
+	}
 	c.mu.Lock()
 	if f := c.state.Fleet; f == nil || f.Credentials[name] != src {
 		// The Fleet changed its source while this read ran: the next read uses the new one.
@@ -144,11 +147,14 @@ func (c *Controller) sourcesLocked() map[string]fleet.CredentialSource {
 	return nil
 }
 
-// refuseSourcedLocked refuses values for credentials the Controller reads from a source.
-func (c *Controller) refuseSourcedLocked(values api.Credentials) error {
+// refuseCredentialsLocked refuses values no one can use and values for credentials the Controller reads from a source.
+func (c *Controller) refuseCredentialsLocked(values api.Credentials) error {
 	for _, name := range slices.Sorted(maps.Keys(values)) {
 		if src, ok := c.sourcedLocked(name); ok {
 			return sourcedError(name, src)
+		}
+		if err := checkCredential(name, values[name]); err != nil {
+			return err
 		}
 	}
 	return nil
