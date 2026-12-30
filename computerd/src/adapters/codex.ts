@@ -312,7 +312,7 @@ export class CodexAdapter implements Adapter {
     for (const p of this.pending.values()) p.reject(new Error(`codex app-server ${why}`));
     this.pending.clear();
     this.commands.clear();
-    for (const [id, task] of this.tasks) this.emit({ type: 'task.finished', data: { id, kind: task.kind, description: task.description, status: 'killed' } });
+    for (const [id, task] of this.tasks) this.emit({ type: 'task.finished', data: { id, kind: task.kind, description: task.description, status: 'killed', ...(child.killed ? {} : { lost: true as const }) } });
     this.tasks.clear();
     this.stopped.clear();
     this.agents.clear();

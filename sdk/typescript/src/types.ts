@@ -405,6 +405,10 @@ export interface TaskData {
   result?: string;
   /** On task.finished when a12s stopped the task at its time limit: the limit, in seconds. */
   timeLimit?: number;
+  /** On task.finished when the harness or the agent computer went down while the task ran, unasked. */
+  lost?: boolean;
+  /** On task.finished of a sub-agent when the harness reported it (Claude Code only). */
+  usage?: { tokens: number; toolUses: number; durationMs: number };
 }
 
 /** POST /v1/agent-computers/{name}/stop: the Turns it stopped and how many background tasks it ended. */

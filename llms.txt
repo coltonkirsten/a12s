@@ -46,8 +46,9 @@ its own fleet.yaml, images, Services and app code.
   category, fallbackModel?, scope?: session | local}] (Claude Code; a session fallback is undone at the Turn's end),
   error?},
   egress.denied {host, port, reason}, disk.usage {level, usedBytes, totalBytes}, task.started and task.finished {id, kind, description, toolUseId?, status?
-  (completed | failed | stopped | killed), summary?, result?} (Claude Code: toolUseId is the tool call that started
-  it, result a sub-agent's last text); fleet-wide only:
+  (completed | failed | stopped | killed), lost?, summary?, result?, usage?} (Claude Code: toolUseId is the tool call
+  that started it, result a sub-agent's last text, usage {tokens, toolUses, durationMs}; lost: the harness or the agent
+  computer went down while it ran, and the agent gets an inbox Message via "a12s"); fleet-wide only:
   agent_computer.phase {phase, error?, waiting?}; SDK-made: gap (events lost; resync). Others: docs/api.md.
 - via: who really sent a Message: local (owner CLI/SDK), token:<name>, service:<name>, computer:<name>. sender is
   only the sender's own label. Trust via, not sender.

@@ -155,6 +155,16 @@ type TaskData struct {
 	Result string `json:"result,omitempty"`
 	// TimeLimit is on task.finished when a12s stopped the task at its time limit: the limit, in seconds.
 	TimeLimit int64 `json:"timeLimit,omitempty"`
+	// Lost is on task.finished when the harness or the agent computer went down while the task ran, unasked.
+	Lost bool `json:"lost,omitempty"`
+	// Usage is on task.finished of a sub-agent when the harness reported it (Claude Code only).
+	Usage *TaskUsage `json:"usage,omitempty"`
+}
+
+type TaskUsage struct {
+	Tokens     int64 `json:"tokens"`
+	ToolUses   int64 `json:"toolUses"`
+	DurationMs int64 `json:"durationMs"`
 }
 
 const (

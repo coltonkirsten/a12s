@@ -218,7 +218,9 @@ export class Computer {
 
   /** Wake: load the session record, precheck it where the harness allows, then open admission. */
   async start(): Promise<void> {
+    const cutOff = this.journal.unfinishedTasks();
     this.lifecycle('starting');
+    for (const t of cutOff) this.journal.append('task.finished', { ...t.data, status: 'killed', lost: true }, { session: t.session });
     // Never redispatch: a turn accepted before a crash ends interrupted, and "continue" is the human's call.
     this.journal.missPendingInbox('computerd restarted before the harness took the messages in');
     for (const t of this.journal.unfinishedTurns()) {
@@ -689,7 +691,7 @@ export class Computer {
     }
     this.clocks.delete(ev.data.id);
     if (clock.timer) clearTimeout(clock.timer);
-    if (!clock.expired) return ev.data;
+    if (!clock.expired) return this.base === 'stopping' && ev.data.status === 'killed' ? { ...ev.data, lost: true } : ev.data;
     if (![...this.clocks.values()].some((c) => c.expired)) this.forceStop = false;
     return { ...ev.data, status: 'stopped', timeLimit: Math.max(1, Math.round((clock.deadline - clock.startedAt) / 1000)) };
   }
